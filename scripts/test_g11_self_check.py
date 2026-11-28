@@ -1019,8 +1019,8 @@ class PartialLaw(unittest.TestCase):
         self.assertEqual(len(setup), 1, lines)
         # each phase's time is printed, so a slow leg (a Windows runner) is measured, not guessed
         self.assertRegex(setup[0], r" \(\d+\.\d s\)$")
-        self.assertRegex(lines[-1], r"passed: scripts/test_shared_probe\.py \(\d+\.\d s; slowest: "
-                                    r"scripts/test_shared_probe\.py \d+\.\d s\)$")
+        self.assertRegex(lines[-1], r"passed: scripts/test_shared_probe\.py \(\d+\.\d s on 1 lane\(s\), \d+\.\d s in "
+                                    r"all; slowest: scripts/test_shared_probe\.py \d+\.\d s\)$")
 
     def test_without_the_completion_the_old_revision_cannot_be_read(self):
         # the mutant: the blobless clone is used as it is, so the test's fetch of the older revision fails
@@ -1110,6 +1110,59 @@ class PrivateCopiesReal(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+
+class SideBySide(unittest.TestCase):
+    """the shared test files run side by side, each lane in its own clone; the result is that of one-by-one runs"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.law, self.crate, self.seen = root / "law", root / "crate", root / "seen"
+        self.seen.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.law)], check=True, env=ENV)
+        subprocess.run(["git", "-C", str(self.law), "commit", "-q", "--allow-empty", "-m", "l"], check=True, env=ENV)
+        (self.crate / "scripts").mkdir(parents=True)
+        # each file records the clone it ran in, waits a little (so the files overlap), and passes or fails
+        body = ("import os, sys, time\nfrom pathlib import Path\n"
+                "Path(SEEN, Path(sys.argv[0]).stem).write_text(os.getcwd(), encoding='utf-8')\n"
+                "time.sleep(0.5)\nsys.exit(CODE)\n")
+        self.files = [f"scripts/test_s{i}.py" for i in range(5)]
+        for i, rel in enumerate(self.files):
+            (self.crate / rel).write_text(body.replace("SEEN", repr(str(self.seen))).replace("CODE", "1" if i in (1, 3) else "0"),
+                                          encoding="utf-8")
+        subprocess.run(["git", "init", "-q", str(self.crate)], check=True, env=ENV)
+        subprocess.run(["git", "-C", str(self.crate), "add", "-A"], check=True, env=ENV)
+        subprocess.run(["git", "-C", str(self.crate), "commit", "-q", "-m", "c"], check=True, env=ENV)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_them(self, lanes: int):
+        with mock.patch.object(sc, "complete_partial_law", lambda law: (True, None)), \
+                mock.patch.object(sc, "below_minimum", lambda law, rev, tests: []), \
+                mock.patch.object(sc, "shared_test_lanes", lambda: lanes):
+            return sc.run_shared_tests(self.crate, self.law, self.files)
+
+    def test_every_file_runs_and_failures_are_named_in_run_order(self):
+        code, lines = self.run_them(3)
+        self.assertEqual(code, 1, lines)
+        self.assertEqual(sorted(p.name for p in self.seen.iterdir()), [Path(f).stem for f in self.files])
+        self.assertEqual([ln for ln in lines if ln.endswith(": exit 1")], ["scripts/test_s1.py: exit 1", "scripts/test_s3.py: exit 1"])
+        self.assertEqual(lines[-1], "2 of 5 shared test file(s) failed: scripts/test_s1.py, scripts/test_s3.py")
+
+    def test_the_lanes_run_in_clones_of_their_own(self):
+        self.run_them(3)
+        where = {p.read_text(encoding="utf-8") for p in self.seen.iterdir()}
+        self.assertEqual(len(where), 3, where)  # 3 lanes, 3 clones, none of them the crate itself
+        self.assertNotIn(str(self.crate), where)
+
+    def test_a_pass_names_the_lanes(self):
+        for i in (1, 3):
+            (self.crate / f"scripts/test_s{i}.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.crate), "commit", "-q", "-am", "pass"], check=True, env=ENV)
+        code, lines = self.run_them(2)
+        self.assertEqual(code, 0, lines)
+        self.assertRegex(lines[-1], r"^5 shared test file\(s\) passed: .* \(\d+\.\d s on 2 lane\(s\), \d+\.\d s in all;")
 
 class MinimumRev(unittest.TestCase):
     """a shared test's law-rev-min: a pin below it is named (the file and the minimum), never run"""

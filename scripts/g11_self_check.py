@@ -62,11 +62,13 @@ import re
 import subprocess
 import sys
 import tarfile
+import queue
 import tempfile
 import time
 import tomllib
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 LAW = Path(__file__).resolve().parent.parent
@@ -566,6 +568,11 @@ def install_setup(clone: Path, targets: list[str], rustup: list[str]) -> tuple[b
     return True, f"setup: rustc targets added: {', '.join(missing)}"
 
 
+def shared_test_lanes() -> int:
+    """how many shared test files run at once: the machine's processors, at most 4 (a hosted runner has 4)"""
+    return max(1, min(4, os.cpu_count() or 1))
+
+
 def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHARED_TEST_TIMEOUT,
                      setup: dict[str, list[str]] | None = None,
                      rustup: list[str] | None = None,
@@ -636,29 +643,61 @@ def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHA
             lines.append(line)
             if bin_dir.is_dir():
                 env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+        # the files run side by side, each lane in a clone of its own (a test reads and may write its clone), so a
+        # Windows leg (slow process spawns) is not the sum of every file's time; the files, their order in the lines
+        # and what counts as a failure are those of one-by-one runs
+        clones = [clone]
+        for i in range(1, min(len(run), shared_test_lanes())):
+            more = Path(tmp) / f"clone-{i}"
+            for cmd in (["git", "clone", "-q", "--no-checkout", "--shared", str(repo), str(more)],
+                        ["git", "-C", str(more), "checkout", "-q", "--detach", head.stdout.strip()]):
+                r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                if r.returncode != 0:
+                    return 2, [f"{' '.join(cmd[:4])} failed ({r.stderr.strip()[:200]})"]
+            clones.append(more)
+        todo: queue.Queue[str] = queue.Queue()
+        for rel in run:
+            todo.put(rel)
+        results: dict[str, tuple[int | None, str, float]] = {}
+
+        def lane(where: Path) -> None:
+            while True:
+                try:
+                    rel = todo.get_nowait()
+                except queue.Empty:
+                    return
+                t0 = time.monotonic()
+                try:
+                    r = subprocess.run([sys.executable, rel], cwd=where, env=env, capture_output=True, text=True,
+                                       encoding="utf-8", errors="replace", timeout=timeout)
+                    results[rel] = (r.returncode, r.stdout + r.stderr, time.monotonic() - t0)
+                except subprocess.TimeoutExpired:
+                    results[rel] = (None, "", time.monotonic() - t0)
+
+        t_all = time.monotonic()
+        with ThreadPoolExecutor(len(clones)) as pool:
+            list(pool.map(lane, clones))
+        wall = time.monotonic() - t_all
         took: dict[str, float] = {}
         for rel in run:
-            t0 = time.monotonic()
-            try:
-                r = subprocess.run([sys.executable, rel], cwd=clone, env=env, capture_output=True, text=True,
-                                   encoding="utf-8", errors="replace", timeout=timeout)
-                took[rel] = time.monotonic() - t0
-            except subprocess.TimeoutExpired:
+            code, out, secs = results[rel]
+            if code is None:
                 failed.append(rel)
                 lines.append(f"{rel}: did not finish in {timeout} s")
                 continue
-            if r.returncode != 0:
+            took[rel] = secs
+            if code != 0:
                 failed.append(rel)
-                tail = [ln for ln in (r.stdout + r.stderr).splitlines() if ln.strip()][-6:]
-                lines.append(f"{rel}: exit {r.returncode}")
+                tail = [ln for ln in out.splitlines() if ln.strip()][-6:]
+                lines.append(f"{rel}: exit {code}")
                 lines.extend(f"  {ln}" for ln in tail)
     if failed:
         lines.append(f"{len(failed)} of {len(run)} shared test file(s) failed: {', '.join(failed)}")
         return 1, lines
     tail = f" ({len(elsewhere)} declared for other platforms, not run here)" if elsewhere else ""
     slow = sorted(took.items(), key=lambda kv: -kv[1])[:3]
-    timing = (f" ({sum(took.values()):.1f} s; slowest: " + ", ".join(f"{rel} {t:.1f} s" for rel, t in slow) + ")"
-              if took else "")
+    timing = (f" ({wall:.1f} s on {len(clones)} lane(s), {sum(took.values()):.1f} s in all; slowest: "
+              + ", ".join(f"{rel} {t:.1f} s" for rel, t in slow) + ")" if took else "")
     lines.append(f"{len(run)} shared test file(s) passed{tail}: {', '.join(run) or '(none)'}{timing}")
     return 0, lines
 
