@@ -11,7 +11,9 @@ version of the test on the table:
   - the versions: the row's bytes (a uniform row) or, for a pending row, its target and every variant
     a listed main holds; the bytes come from conformance/planned/<blob> when the row plans them, else
     from a holder's main (read without credentials, as the live job reads the mains), each refused
-    unless its SHA-256 is the one the table records
+    unless its SHA-256 is the one the table records; a version no main holds any more is moved (not
+    run, not a failure) only when every holder's main now holds a version the row knows (its target or
+    a listed variant, each run on its own), else it is not read (exit 2)
   - each version runs its own SharedFiles.setUpClass (which fetches the pinned revision and parses
     the table) in a scratch repository whose pin names a scratch commit holding the table, with git's
     fetch of ALICE-Law sent to that commit (no network): exit 0 = it reads the table
@@ -42,8 +44,17 @@ CONSUMER = "scripts/test_shared_files.py"
 LAW_URL = "https://github.com/ext-sakamoro/ALICE-Law"
 PROBE_TIMEOUT = 300  # seconds one version may take to read the table (it only parses)
 
-# bytes of a version by its SHA-256 (None = could not be read: the reason)
+
+
+class Moved(str):
+    """a version no main holds any more: every holder's main holds another version the row knows (the text
+    names where each holder went)"""
+
+
+# bytes of a version by its SHA-256 (a str = could not be read: the reason; a Moved = every holder moved on)
 Reader = Callable[[str], "bytes | str"]
+# a holder's copy of the consumer on its main (None = no such file; raises sfc.Unreadable)
+MainCopy = Callable[[str], "bytes | None"]
 
 
 def sha256(data: bytes) -> str:
@@ -119,6 +130,9 @@ def check(table: bytes, base: bytes | None, target: str, held: dict[str, list[st
     findings, unreadable, n = [], [], 0
     for i, (sha, repos) in enumerate(sorted(held.items(), key=lambda kv: (kv[0] != target, kv[0]))):
         data = read(sha)
+        if isinstance(data, Moved):
+            print(f"consumer_table_parse: {CONSUMER} {sha[:12]}: no main holds it any more ({data})")
+            continue
         if isinstance(data, str):
             unreadable.append(f"{CONSUMER} {sha[:12]} ({', '.join(repos)}): {data}")
             continue
@@ -150,24 +164,32 @@ def check(table: bytes, base: bytes | None, target: str, held: dict[str, list[st
     return findings, unreadable, n
 
 
-def main_reader(table_path: Path, remote: sfc.Remote, entry: dict, held: dict[str, list[str]]) -> Reader:
-    """bytes by SHA-256: the planned file next to the table, else a holder's main"""
+def main_reader(table_path: Path, main_copy: MainCopy, entry: dict, held: dict[str, list[str]]) -> Reader:
+    """bytes by SHA-256: the planned file next to the table, else a holder's main; Moved when every holder's
+    main holds another version the row knows"""
     proofs = sfc.planned_proofs(table_path)
     planned = entry.get("pending", {}).get("planned")
 
     def read(sha: str) -> bytes | str:
         if planned and planned in proofs and sha256(proofs[planned]) == sha:
             return proofs[planned]
-        last = "no holder"
+        last, went = "no holder", []
         for repo in held.get(sha, []):
             try:
-                data = sfc.show(remote(repo), "origin/main", CONSUMER)
+                data = main_copy(repo)
             except sfc.Unreadable as e:
-                last = str(e)
+                last, went = str(e), None
                 continue
             if data is not None and sha256(data) == sha:
                 return data
-            last = f"{repo}'s main does not hold these bytes"
+            now = sha256(data) if data is not None else None
+            if now is not None and now in held and went is not None:
+                went.append(f"{repo} holds {now[:12]}")
+                continue
+            last, went = (f"{repo}'s main does not hold these bytes" + (
+                f" (it holds {now[:12]}, a version the row does not know)" if now else " (no such file)")), None
+        if went:
+            return Moved("moved: " + ", ".join(went))
         return last
     return read
 
@@ -191,7 +213,8 @@ def main(argv: list[str]) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         Path(tmp, "mains").mkdir()
         remote = sfc.Remote(Path(tmp) / "mains")
-        findings, unreadable, n = check(text, base, target, held, main_reader(a.table, remote, entry, held),
+        reader = main_reader(a.table, lambda repo: sfc.show(remote(repo), "origin/main", CONSUMER), entry, held)
+        findings, unreadable, n = check(text, base, target, held, reader,
                                         Path(tmp) / "probe", moving_from(entry))
     for f in findings:
         print(f"consumer_table_parse: {f}", file=sys.stderr)

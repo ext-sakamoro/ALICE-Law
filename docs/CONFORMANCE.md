@@ -423,7 +423,10 @@ planned row whose bytes left every main, instead of dropping either to an unplan
 The crates read this table with their copy of `scripts/test_shared_files.py` (a shared file of its
 own): `scripts/consumer_table_parse.py` runs that test's table reader, at the row's target and at
 each version a main holds, on the table of the candidate revision, so a format change that a held
-version read at the base and cannot read now is red before it lands.
+version read at the base and cannot read now is red before it lands. A version the table
+records whose holders' mains no longer hold it is not run only when each of those mains now
+holds the row's target or another listed variant (each run on its own); a main that holds other
+bytes, has no copy or cannot be read leaves that version unread (exit 2).
 A rollout that lands before the table is regenerated does not turn that job red: a copy on a
 main the table does not list, with the bytes of its row (or one of a pending row's
 variants), is counted as an unlisted holder with the date it appeared, while a copy with

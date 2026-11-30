@@ -160,6 +160,63 @@ class MovingFrom(unittest.TestCase):
         self.assertEqual(ctp.moving_from(e), frozenset({"v" * 64, "m" * 64}))
 
 
+class MainReader(unittest.TestCase):
+    """a holder whose main moved on: moved only when it now holds a version the row knows, else not read"""
+    OLD, TARGET, OTHER = b"old copy\n", b"target copy\n", b"a copy the table never listed\n"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.table = Path(self.tmp.name) / "shared-files.toml"  # no planned-bytes directory next to it
+        self.held = {sha(self.OLD): ["ALICE-Y"], sha(self.TARGET): ["ALICE-X"]}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def read(self, mains: dict, sha_: str):
+        def main_copy(repo):
+            v = mains[repo]
+            if isinstance(v, Exception):
+                raise v
+            return v
+        return ctp.main_reader(self.table, main_copy, {"pending": {}}, self.held)(sha_)
+
+    def test_a_holder_that_still_holds_the_bytes_is_read(self):
+        self.assertEqual(self.read({"ALICE-Y": self.OLD}, sha(self.OLD)), self.OLD)
+
+    def test_a_holder_now_at_a_known_version_is_moved(self):
+        got = self.read({"ALICE-Y": self.TARGET}, sha(self.OLD))
+        self.assertIsInstance(got, ctp.Moved)
+        self.assertIn("ALICE-Y holds " + sha(self.TARGET)[:12], got)
+
+    def test_a_holder_now_at_bytes_the_row_does_not_know_is_not_read(self):
+        got = self.read({"ALICE-Y": self.OTHER}, sha(self.OLD))
+        self.assertNotIsInstance(got, ctp.Moved)
+        self.assertNotIsInstance(got, bytes)
+        self.assertIn("a version the row does not know", got)
+
+    def test_a_holder_whose_file_is_gone_is_not_read(self):
+        got = self.read({"ALICE-Y": None}, sha(self.OLD))
+        self.assertNotIsInstance(got, ctp.Moved)
+        self.assertIn("no such file", got)
+
+    def test_one_unknown_holder_among_moved_ones_is_not_read(self):
+        self.held[sha(self.OLD)] = ["ALICE-Y", "ALICE-Z"]
+        for mains in ({"ALICE-Y": self.TARGET, "ALICE-Z": self.OTHER},
+                      {"ALICE-Y": self.TARGET, "ALICE-Z": sfc.Unreadable("fetch failed")}):
+            got = self.read(mains, sha(self.OLD))
+            self.assertNotIsInstance(got, ctp.Moved, mains)
+            self.assertNotIsInstance(got, bytes)
+
+    def test_check_skips_a_moved_version_and_fails_closed_on_an_unknown_one(self):
+        held = {sha(OWN_AWARE): ["ALICE-X"], sha(STRICT): ["ALICE-Y"]}
+        for i, (now, want) in enumerate(((OWN_AWARE, (0, 1)), (self.OTHER, (2, 1)))):
+            work = Path(self.tmp.name) / f"probe{i}"
+            main_copy = {"ALICE-X": OWN_AWARE, "ALICE-Y": now}.get
+            reader = ctp.main_reader(self.table, main_copy, {"pending": {}}, held)
+            findings, unreadable, n = ctp.check(SHARED_ROW + OWN_ROW, None, sha(OWN_AWARE), held, reader, work)
+            self.assertEqual((ctp.verdict(findings, unreadable, n), n), want, (findings, unreadable))
+
+
 class Main(unittest.TestCase):
     def test_no_version_run_is_compared_nothing(self):
         # check() of an empty set of versions runs none: that is exit 2, never a pass
