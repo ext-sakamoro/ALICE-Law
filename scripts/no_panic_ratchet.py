@@ -117,6 +117,22 @@ def file_sha256(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
+def verified_scanner(cache: Path, src: Path = SCANNER_DIR, key: str | None = None) -> Path | None:
+    """the cached scanner binary cache/<source key>/ when it verifies, else None, writing nothing: the recorded
+    source key must be the key of the source at hand (the directory name alone is not trusted) and the binary's
+    sha256 the one recorded when it was built"""
+    key = key or scanner_source_key(src)
+    entry = cache / key
+    binary = entry / BINARY
+    try:
+        if ((entry / "source.sha256").read_text(encoding="utf-8").strip() == key and binary.is_file()
+                and (entry / "binary.sha256").read_text(encoding="utf-8").strip() == file_sha256(binary)):
+            return binary
+    except OSError:
+        pass
+    return None
+
+
 def cached_scanner(cache: Path, src: Path = SCANNER_DIR, build=None) -> Path:
     """the scanner binary from cache/<source key>/, verified before use: the recorded source key must be the key of
     the source at hand and the binary's sha256 the one recorded when it was built; a mismatch or a missing file
@@ -128,14 +144,7 @@ def cached_scanner(cache: Path, src: Path = SCANNER_DIR, build=None) -> Path:
     entry = cache / key
 
     def verified() -> Path | None:
-        binary = entry / BINARY
-        try:
-            if ((entry / "source.sha256").read_text(encoding="utf-8").strip() == key and binary.is_file()
-                    and (entry / "binary.sha256").read_text(encoding="utf-8").strip() == file_sha256(binary)):
-                return binary
-        except OSError:
-            pass
-        return None
+        return verified_scanner(cache, src, key)
 
     got = verified()
     if got:
@@ -322,7 +331,26 @@ def main(argv: list[str] | None = None) -> int:
                          "before each use (a mismatch or a missing binary rebuilds)")
     ap.add_argument("--prepare-scanner", action="store_true",
                     help="with --scanner-cache: build or verify the cached scanner, print its path and exit")
+    ap.add_argument("--check-scanner", action="store_true",
+                    help="with --scanner-cache: verify the cached scanner without building or writing anything; "
+                         "exit 0 and print its path when it verifies, 3 when it has to be built (so a caller takes "
+                         "a heavy slot for --prepare-scanner only then), 2 when the source cannot be read")
     a = ap.parse_args(argv)
+    if a.check_scanner:
+        if not a.scanner_cache:
+            print("no_panic_ratchet: --check-scanner needs --scanner-cache DIR", file=sys.stderr)
+            return 2
+        try:
+            got = verified_scanner(a.scanner_cache)
+        except (hl.Unreadable, OSError) as e:
+            print(f"no_panic_ratchet: the scanner source could not be read: {e}", file=sys.stderr)
+            return 2
+        if got is None:
+            print(f"no_panic_ratchet: no verified scanner in {a.scanner_cache} for this source (build it with "
+                  "--prepare-scanner)")
+            return 3
+        print(f"no_panic_ratchet: scanner {got}")
+        return 0
     if a.prepare_scanner:
         if not a.scanner_cache:
             print("no_panic_ratchet: --prepare-scanner needs --scanner-cache DIR", file=sys.stderr)

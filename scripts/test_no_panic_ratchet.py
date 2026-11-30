@@ -479,6 +479,49 @@ class ScannerCache(unittest.TestCase):
     def test_prepare_needs_a_cache(self):
         self.assertEqual(npr.main(["--prepare-scanner"]), 2)
 
+    def check(self) -> int:
+        from unittest import mock
+        with mock.patch.object(npr, "SCANNER_DIR", self.src), \
+                mock.patch.object(npr, "verified_scanner",
+                                  lambda cache, src=None, key=None, f=npr.verified_scanner: f(cache, src or self.src, key)), \
+                mock.patch.object(npr, "_cargo_build", lambda src: (_ for _ in ()).throw(AssertionError("built"))):
+            return npr.main(["--check-scanner", "--scanner-cache", str(self.cache)])
+
+    def listing(self) -> list[str]:
+        return sorted(str(p.relative_to(self.cache)) for p in self.cache.rglob("*")) if self.cache.exists() else []
+
+    def test_check_scanner_is_0_on_a_verified_entry_and_builds_nothing(self):
+        # (2026-11-30: a cheap receipt held a heavy slot for 1 h 53 min to "prepare" a scanner already cached; the
+        # caller asks this first and takes the slot only for a miss)
+        self.get()
+        before = self.listing()
+        self.assertEqual(self.check(), 0)
+        self.assertEqual(self.builds, 1)
+        self.assertEqual(self.listing(), before)
+
+    def test_check_scanner_is_3_on_a_miss_and_writes_nothing(self):
+        self.assertEqual(self.check(), 3)
+        self.assertFalse(self.cache.exists(), "a check created the cache")
+        self.assertEqual(self.builds, 0)
+
+    def test_check_scanner_is_3_for_a_stale_or_tampered_entry_and_leaves_it(self):
+        a = self.get()
+        (self.src / "src" / "main.rs").write_text("fn main() { let _ = 2; }\n", encoding="utf-8")
+        self.assertEqual(self.check(), 3)   # (a changed source: a new key with no entry)
+        (self.src / "src" / "main.rs").write_text("fn main() {}\n", encoding="utf-8")
+        self.assertEqual(self.check(), 0)
+        before = self.listing()
+        (a.parent / "source.sha256").write_text("0" * 64 + "\n", encoding="utf-8")   # (the directory name alone)
+        self.assertEqual(self.check(), 3)
+        (a.parent / "source.sha256").write_text(npr.scanner_source_key(self.src) + "\n", encoding="utf-8")
+        a.write_bytes(b"something else")
+        self.assertEqual(self.check(), 3)
+        self.assertEqual(self.listing(), before, "a check removed or rebuilt the entry")
+        self.assertEqual(self.builds, 1)
+
+    def test_check_scanner_needs_a_cache(self):
+        self.assertEqual(npr.main(["--check-scanner"]), 2)
+
     def test_the_key_ignores_a_target_directory_and_needs_a_manifest(self):
         k = npr.scanner_source_key(self.src)
         (self.src / "target" / "release").mkdir(parents=True)
