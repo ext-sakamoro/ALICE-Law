@@ -12,6 +12,7 @@ workflows are the interface, so changes to what they check are recorded here.
 
 ### Added
 - `scripts/no_panic_ratchet.py --check-scanner`: `--scanner-cache` の scanner を build も書き込みもせずに確かめる (検証できれば 0 と path、build が要れば 3、source が読めなければ 2) 記録した source の key と binary の sha256 を両方照合し、directory 名だけでは通さない 呼ぶ側は 3 の時だけ重い枠を取って `--prepare-scanner` を走らせる (cache 済みの scanner の確認のためだけに build の列に並ばない)
+- `scripts/g11_self_check.py` の `shared-tests` は共有の試験 file を並べて走らせる (並べる数ごとに crate の clone を 1 つ、最大 4) 走る file、失敗の数え方、行の順は 1 本ずつの時と同じ 行には実時間と並べた数、合計、遅い 3 本を出す (Windows で各 file の process 起動が遅く、self-check が job の上限に当たっていた)
 - `conformance/shared-test-setup.toml` の `law-rev-min`: 共有の試験が走る最も古い ALICE-Law の commit を宣言する `scripts/g11_fixture_bump.py` はそれより古い pin を書く前に拒否し、self-check の `shared-tests` は試験を走らせずに file と最小の版を出す (exit 2) どちらも main の宣言と clone の HEAD の宣言を両方読む `scripts/test_g11_table.py` は a80e63f (部分 clone を取り直す版) 以上
 - `scripts/g11_self_check.py` は各 check、部分 clone の取り直し、共有の試験の行に所要秒数を出す (遅い試験 3 本も)
 - `scripts/g11_self_check.py` の 7 つ目の check `shared-tests`: crate が持つ共有の試験 file (表の共有の行の path で `scripts/test_*.py` のもの) を、HEAD の clone で crate の CI と同じように走らせ、ALICE-Law の url は固定した版の checkout に向ける 落ちる (または終わらない) 試験は finding、1 本も持たなければ not checked (exit 2) copies の検査が新しい pin で通っても、holder の CI では `scripts/test_shared_files.py` の private mode の試験が落ちていた (自己検査の green が CI を予言していなかった)
