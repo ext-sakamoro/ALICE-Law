@@ -7,6 +7,9 @@ workflows are the interface, so changes to what they check are recorded here.
 
 ## [Unreleased]
 
+### Security
+- 依存: alice-crypto を main 3158366 (0.7.1) に上げ、curve25519-dalek 4.1.3 (RUSTSEC-2026-0620) を 5.1.0 にした root と `e2e/` の alice-crypto は `default-features = false, features = ["std-base", "hash"]` (root は版の一致を見るためだけに引き、`e2e/` が使うのは `hash` だけ) x25519 は alice-db の `crypto` feature 経由で lock に残る (x25519-dalek 3.0.0)
+
 ### Added
 - `conformance/shared-test-setup.toml` の `law-rev-min`: 共有の試験が走る最も古い ALICE-Law の commit を宣言する `scripts/g11_fixture_bump.py` はそれより古い pin を書く前に拒否し、self-check の `shared-tests` は試験を走らせずに file と最小の版を出す (exit 2) どちらも main の宣言と clone の HEAD の宣言を両方読む `scripts/test_g11_table.py` は a80e63f (部分 clone を取り直す版) 以上
 - `scripts/g11_self_check.py` は各 check、部分 clone の取り直し、共有の試験の行に所要秒数を出す (遅い試験 3 本も)
