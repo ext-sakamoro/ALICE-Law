@@ -409,6 +409,7 @@ jobs:
           python3 scripts/test_gen_shared_files.py
           python3 scripts/test_shared_files_strict.py
           python3 scripts/test_conformance_live_workflow.py
+          python3 scripts/test_holder_kind.py
 
       - name: Each source commit is on main with the entry's bytes
         run: python3 scripts/shared_files_check.py --table conformance/shared-files.toml --fetch
@@ -418,6 +419,11 @@ jobs:
 
       - name: The table is the generated one
         run: python3 scripts/gen_shared_files.py --table conformance/shared-files.toml --check --lock-file .github/workflows/conformance-live.yml
+
+      # a holder's pin may declare `g11 none` (copies-only, no G11 self-check) only when conformance/copies-only.toml
+      # lists it, and a listed one must declare it and carry no manifest (scripts/holder_kind.py; nothing read fails)
+      - name: Every holder's pin declares the kind conformance/copies-only.toml gives it
+        run: python3 scripts/holder_kind.py --live
 
       - name: A holder's own check passes against this commit
         run: python3 scripts/holder_mode_check.py --holder ALICE-Analytics

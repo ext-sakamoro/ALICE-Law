@@ -32,6 +32,9 @@ import sys
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import holder_kind  # noqa: E402
+
 PIN = ".github/shared-files-pin"
 G11_PIN = ".github/g11-table-pin"
 MANIFEST = "alice-law-conformance.toml"
@@ -76,6 +79,13 @@ def write_pin(holder: Path, rev: str, table_sha: str, checker_sha: str) -> str:
     lines = [f"name {old['name']}", f"rev {rev}", f"table-sha256 {table_sha}", f"checker-sha256 {checker_sha}"]
     if "visibility" in old:
         lines.append(f"visibility {old['visibility']}")
+    # a copies-only holder (scripts/holder_kind.py) keeps its declaration through every bump; a malformed one stops it
+    try:
+        kind = holder_kind.declared_kind(p.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise Unbuildable(f"{holder}: {e}") from e
+    if kind == holder_kind.COPIES_ONLY:
+        lines.append("g11 none")
     p.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return old["rev"]
 

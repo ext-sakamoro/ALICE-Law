@@ -76,6 +76,7 @@ python3 scripts/test_surface_claims_propose.py
 python3 scripts/test_shared_files_check.py
 python3 scripts/test_gen_shared_files.py
 python3 scripts/test_consumer_table_parse.py
+python3 scripts/test_holder_kind.py
 python3 scripts/test_shared_files_strict.py
 python3 scripts/test_holder_mode_check.py
 python3 scripts/test_shared_files_branch_live.py

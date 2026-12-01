@@ -476,6 +476,40 @@ class SelfCheck(Fixture):
             self.assertEqual(code, 0, (extra, out))
             self.assertNotIn("--private", calls[2])
 
+    # a copies-only holder (pin line `g11 none`, scripts/holder_kind.py): listed in ALICE-Law's
+    # conformance/copies-only.toml it runs no G11 self-check; the declaration must agree with that table
+
+    def list_copies_only(self):
+        """the stub ALICE-Law lists ALICE-X as copies-only, committed (the self-check runs a clean pinned checkout)"""
+        (self.law / "conformance" / "copies-only.toml").write_text(
+            '[[holder]]\nname = "ALICE-X"\nwhy = "carries shared copies only"\n', encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.law), "add", "-A"], check=True, env=ENV)
+        subprocess.run(["git", "-C", str(self.law), "commit", "-qm", "copies-only"], check=True, env=ENV)
+        self.rev = subprocess.run(["git", "-C", str(self.law), "rev-parse", "HEAD"], capture_output=True,
+                                  text=True, check=True, encoding="utf-8").stdout.strip()
+
+    def test_a_listed_copies_only_holder_runs_no_check(self):
+        self.list_copies_only()
+        self.pin(extra="g11 none\n")
+        (self.crate / "alice-law-conformance.toml").unlink(missing_ok=True)
+        code, out, calls = self.run_check()
+        self.assertEqual((code, calls), (2, []), out)
+        self.assertIn("copies-only holder", out)
+
+    def test_a_declaration_the_table_does_not_list_is_a_finding(self):
+        self.pin(extra="g11 none\n")
+        code, out, calls = self.run_check()
+        self.assertEqual((code, calls), (1, []), out)
+        self.assertIn("holder-kind: exit 1", out)
+
+    def test_a_copies_only_holder_with_a_manifest_is_a_finding(self):
+        self.list_copies_only()
+        self.pin(extra="g11 none\n")
+        (self.crate / "alice-law-conformance.toml").write_text("x = 1\n", encoding="utf-8")
+        code, out, calls = self.run_check()
+        self.assertEqual((code, calls), (1, []), out)
+        self.assertIn("cannot declare copies-only", out)
+
     def test_a_private_data_file_not_declared_is_a_finding(self):
         self.pin(extra="visibility private\n")
         os.environ["PRIV_DATA"] = "scripts/data.tsv"
