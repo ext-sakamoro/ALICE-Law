@@ -223,6 +223,7 @@ workflows are the interface, so changes to what they check are recorded here.
 - `conformance/manifest-state.toml` / `conformance/pending-state.toml`: ALICE-Font の最初の manifest (a205ee5c) を着地の前に記録し、`conformance/missing-manifests.toml` から外す README の Status を作り直す
 
 ### Changed
+- `conformance/shared-files.toml`: `scripts/check_pipe_grep_q.py` とその試験を ALICE-Analytics の新しい bytes への最初の移動にした (planned 07244509 / target 34de7b86、planned e958add5 / target 3c47d227) 新しい bytes は `git ls-files` の名前を bytes で受け、file system の符号化で復号する (text mode は locale の codec で読むので、Windows では読めない名前があり、Linux の C locale では非 ASCII の名前を開けなかった) この repository の写しも同じ bytes にし、`scripts/subprocess_encoding_exempt.toml` からこの 2 file の除外 (期限 2026-11-30) を外した 期限が過ぎた除外が encoding 検査を全 commit で失敗させていた 表は各 main から作り直したので、全写しが揃った 3 行 (`law_readme_block_check.py` とその試験、`test_shared_files.py`) の一律化も入る
 - 試験の出力: conformance-live と各 ci の ratchet の試験は `scripts/quiet_tests.py` を通して走らせ、通った試験は unittest の要約しか出さない (fixture の偽の repo の finding が本物の finding と並んで log に出ていた) 出していた 6 本は `unittest.main(buffer=True)` にした 通った試験が要約以外を出すと red
 - `release_train.py feature-coverage`: exclude-features の feature は何も build しない間だけ除外が成り立つので、crate の他の feature が有効にする / crate 自身か他の checkout の manifest が dev-dependency 以外で有効にする (`features` か `dep/feature`、`dep?/feature`) と red にした 何件の manifest と比べたかを出す
 - changed_paths を使う 7 workflow の changes job の説明を、main への push は before..after、それ以外の 2 回目以降の push は merge-base(origin/main)..after に直した
