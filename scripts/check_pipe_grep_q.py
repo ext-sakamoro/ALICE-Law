@@ -34,14 +34,17 @@ def offending(text: str) -> list[tuple[int, str]]:
 
 
 def tracked() -> list[pathlib.Path]:
+    # NUL-separated (-z prints names unquoted), read as UTF-8: a name with a space or a non-ASCII letter is read as it is,
+    # and on a Windows locale (cp1252) the output does not decode with the locale's codec
     names = subprocess.run(
-        ["git", "ls-files", "--", "*.sh", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
+        ["git", "ls-files", "-z", "--", "*.sh", ".github/workflows/*.yml", ".github/workflows/*.yaml"],
         cwd=ROOT,
         check=True,
         capture_output=True,
         text=True,
-    ).stdout.split()
-    return [ROOT / n for n in names]
+        encoding="utf-8",
+    ).stdout.split("\0")
+    return [ROOT / n for n in names if n]
 
 
 def main() -> int:

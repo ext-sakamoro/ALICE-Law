@@ -2,15 +2,3 @@
 # scripts/subprocess_encoding_check.py: each entry names the owner who changes the file, why it
 # cannot change here yet and the date it must be fixed by (past it, or once the file no longer
 # has such a call, the check fails)
-
-[[exempt]]
-path = "check_pipe_grep_q.py"
-owner = "ALICE-Analytics"
-reason = "a shared file whose bytes the table fixes (planned row, owner ALICE-Analytics); it changes in every holder at once with the next roll of its row"
-until = "2026-11-30"
-
-[[exempt]]
-path = "test_check_pipe_grep_q.py"
-owner = "ALICE-Analytics"
-reason = "a shared file whose bytes the table fixes (planned row, owner ALICE-Analytics); it changes in every holder at once with the next roll of its row"
-until = "2026-11-30"
