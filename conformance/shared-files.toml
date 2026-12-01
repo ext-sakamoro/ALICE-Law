@@ -49,7 +49,7 @@ repos = ["ALICE-Eco-System", "ALICE-LOL", "ALICE-Text"]
 path = "scripts/alice_siblings_check.py"
 sha256 = "ca03c5601e1b158d10e026bd96bbc51b8442286ea6e0235bd346cf372fd7df73"
 source = { repo = "ALICE-Analytics", rev = "ff0af3ed630f48e3949515ae5fe789e882b1a4c3" }
-repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-DB", "ALICE-Edge", "ALICE-LOL", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-SDF", "ALICE-Signal", "ALICE-Streaming-Protocol"]
+repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-DB", "ALICE-Edge", "ALICE-LOL", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Presence", "ALICE-SDF", "ALICE-Signal", "ALICE-Streaming-Protocol"]
 
 [[file]]
 path = "scripts/api_boundary.py"
@@ -212,7 +212,7 @@ repos = ["ALICE-Analytics", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-
 path = "scripts/id_move_check.py"
 sha256 = "7e41e20e806d9025a5397e8492f93df061b94c5f15d230e37a7a48ddcb5f12a4"
 source = { repo = "ALICE-Analytics", rev = "07731cdb10b5f08f5c929259a78ad9c52f01c5da" }
-repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Physics", "ALICE-SDF", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"]
+repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Physics", "ALICE-Presence", "ALICE-SDF", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"]
 
 [[file]]
 path = "scripts/law_readme_block_check.py"
@@ -267,7 +267,7 @@ exempt = { "ALICE-SDF" = "moves to scripts/package_integrity.py (git dependencie
 path = "scripts/package_integrity.py"
 sha256 = "672775541e6eb7ca0afb908bd37511c0a6562aa835975edc33616c9bed3d60fe"
 source = { repo = "ALICE-Analytics", rev = "459f2cde1cb89eaaf1334bccfb8187d8029b9a7f" }
-repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-DB", "ALICE-Edge", "ALICE-LOL", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-SDF", "ALICE-Signal", "ALICE-Streaming-Protocol"]
+repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-DB", "ALICE-Edge", "ALICE-LOL", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Presence", "ALICE-SDF", "ALICE-Signal", "ALICE-Streaming-Protocol"]
 
 [[file]]
 path = "scripts/preflight.sh"
@@ -288,7 +288,7 @@ repos = ["ALICE-Law", "ALICE-Zip"]
 path = "scripts/release_baseline.py"
 sha256 = "b91acf26085c5382c5461ee4d7dc85d1369c21215313ff67a86690f35d5ceda6"
 source = { repo = "ALICE-Analytics", rev = "7bee9d0ddf29c730435a2cf0aa28fbdf538b0e95" }
-repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-Law", "ALICE-ML", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Physics", "ALICE-SDF", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"]
+repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-Law", "ALICE-ML", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Physics", "ALICE-Presence", "ALICE-SDF", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"]
 
 [[file]]
 path = "scripts/run_tests.sh"
@@ -502,7 +502,7 @@ exempt = { "ALICE-SDF" = "moves to scripts/package_integrity.py (git dependencie
 path = "scripts/test_package_integrity.py"
 sha256 = "3540c6f03b58d54dafb25a2b1685862b637c44b123247d3fc3ec7dd9051ebee3"
 source = { repo = "ALICE-Analytics", rev = "459f2cde1cb89eaaf1334bccfb8187d8029b9a7f" }
-repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-DB", "ALICE-Edge", "ALICE-LOL", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-SDF", "ALICE-Signal", "ALICE-Streaming-Protocol"]
+repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-DB", "ALICE-Edge", "ALICE-LOL", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Presence", "ALICE-SDF", "ALICE-Signal", "ALICE-Streaming-Protocol"]
 
 [[file]]
 path = "scripts/test_public_text.py"
