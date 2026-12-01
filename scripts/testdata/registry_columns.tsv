@@ -1,0 +1,9 @@
+# The registry's columns, read the same way by this repository's generator (scripts/gen_shared_files.py,
+# rows_from_registry) and by the registry's own reader: the expected reading is registry_columns.json.
+scripts/plain.py	ALICE-A,ALICE-B
+scripts/pending.py	ALICE-A,ALICE-B	pending
+scripts/moving.py	ALICE-A,ALICE-B	pending	next=1111111111111111111111111111111111111111
+scripts/templated.py	ALICE-C,ALICE-D	pending	next=2222222222222222222222222222222222222222	template=tools/kit/templated.py
+scripts/templated_first.py	ALICE-C,ALICE-D	template=tools/kit/first.py	pending	next=3333333333333333333333333333333333333333
+scripts/kept_apart.py	ALICE-A,ALICE-B	pending	next=4444444444444444444444444444444444444444	not=ALICE-E holds its own reader on purpose
+scripts/kept_first.py	ALICE-A,ALICE-B	pending	not=ALICE-E holds its own reader on purpose	next=6666666666666666666666666666666666666666

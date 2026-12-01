@@ -362,6 +362,45 @@ class Generate(Base):
         self.assertEqual(gen.registry_drift(gen.next_ids(reg.read_text(encoding="utf-8")), {},
                                             {"scripts/s.sh": (h(v2), "ALICE-A"), "scripts/t.sh": ("0" * 64, "ALICE-A")}), [])
 
+    def test_the_registry_columns_read_as_the_fixture_says(self):
+        # the expected reading the registry's own reader is tested against too: one definition of the columns
+        import json
+        fx = HERE / "testdata" / "registry_columns.tsv"
+        want = json.loads((HERE / "testdata" / "registry_columns.json").read_text(encoding="utf-8"))["rows"]
+        got = [{k: r[k] for k in ("path", "next", "template")} for r in gen.rows_from_registry(fx.read_text(encoding="utf-8"))]
+        self.assertEqual(got, want)
+        self.assertEqual(len(got), 7, "compared nothing")
+        self.assertEqual(sorted(gen.next_ids(fx.read_text(encoding="utf-8"))),
+                         ["scripts/kept_apart.py", "scripts/kept_first.py", "scripts/moving.py"])
+
+    def test_a_template_row_s_next_is_not_a_plan_of_this_table(self):
+        # the registry's template row (holders outside this table) carries next= for its own rollout
+        self.assertEqual(self.gen("--write", "--registry", str(self.registry("scripts/s.sh\tALICE-A,ALICE-B\n")))[0], 0)
+        before = self.t.read_text(encoding="utf-8")
+        reg = self.registry("scripts/s.sh\tALICE-A,ALICE-B\n"
+                            f"scripts/kit.py\tALICE-C,ALICE-D\tpending\tnext={'5' * 40}\ttemplate=tools/kit/kit.py\n")
+        code, out = self.gen("--write", "--next-from", str(reg))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.t.read_text(encoding="utf-8"), before)
+        code, out = self.gen("--write", "--registry", str(reg))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("scripts/kit.py", self.t.read_text(encoding="utf-8"))
+
+    def test_a_template_row_on_a_path_the_table_tracks_is_refused(self):
+        self.assertEqual(self.gen("--write", "--registry", str(self.registry("scripts/s.sh\tALICE-A,ALICE-B\n")))[0], 0)
+        reg = self.registry("scripts/s.sh\tALICE-A,ALICE-B\tpending\ttemplate=tools/kit/s.sh\n")
+        for flag in ("--next-from", "--registry"):
+            code, out = self.gen("--write", flag, str(reg))
+            self.assertEqual(code, 2, (flag, out))
+            self.assertIn("template= rows on paths this table tracks", out)
+            self.assertIn("scripts/s.sh", out)
+
+    def test_a_malformed_template_column_is_refused(self):
+        for bad in ("template=/abs/kit.py", "template=../kit.py", "template=a/../kit.py",
+                    "template=kit.py\ttemplate=kit2.py", "template="):
+            with self.assertRaises(sfc.Unreadable, msg=bad):
+                gen.rows_from_registry(f"scripts/kit.py\tALICE-C,ALICE-D\tpending\t{bad}\n")
+
     def test_add_row_plans_a_new_path_without_a_full_registry(self):
         # the table's rows stay, one row is added: a new file only its owner holds is born planned (plan-first)
         v = b"#!/bin/sh\n# new shared file\n"

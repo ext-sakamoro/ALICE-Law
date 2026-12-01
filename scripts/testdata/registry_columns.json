@@ -1,0 +1,39 @@
+{
+ "rows": [
+  {
+   "path": "scripts/plain.py",
+   "next": "",
+   "template": ""
+  },
+  {
+   "path": "scripts/pending.py",
+   "next": "",
+   "template": ""
+  },
+  {
+   "path": "scripts/moving.py",
+   "next": "1111111111111111111111111111111111111111",
+   "template": ""
+  },
+  {
+   "path": "scripts/templated.py",
+   "next": "2222222222222222222222222222222222222222",
+   "template": "tools/kit/templated.py"
+  },
+  {
+   "path": "scripts/templated_first.py",
+   "next": "3333333333333333333333333333333333333333",
+   "template": "tools/kit/first.py"
+  },
+  {
+   "path": "scripts/kept_apart.py",
+   "next": "4444444444444444444444444444444444444444",
+   "template": ""
+  },
+  {
+   "path": "scripts/kept_first.py",
+   "next": "6666666666666666666666666666666666666666",
+   "template": ""
+  }
+ ]
+}
