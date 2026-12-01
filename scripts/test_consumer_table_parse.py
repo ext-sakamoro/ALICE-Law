@@ -188,6 +188,16 @@ class MainReader(unittest.TestCase):
         self.assertIsInstance(got, ctp.Moved)
         self.assertIn("ALICE-Y holds " + sha(self.TARGET)[:12], got)
 
+    def test_a_holder_moved_to_a_target_no_main_held_when_the_table_was_made_is_moved(self):
+        # the row's variants list only the old bytes (no main held the target then); the target still counts as a
+        # version the row knows, through versions(), so the holder that took it reads as moved
+        entry = {"pending": {"target": sha(self.TARGET), "owner": "ALICE-X", "variants": {sha(self.OLD): ["ALICE-Y"]}}}
+        _, held = ctp.versions(entry)
+        reader = ctp.main_reader(self.table, lambda repo: {"ALICE-Y": self.TARGET}.get(repo), entry, held)
+        got = reader(sha(self.OLD))
+        self.assertIsInstance(got, ctp.Moved)
+        self.assertIn("ALICE-Y holds " + sha(self.TARGET)[:12], got)
+
     def test_a_holder_now_at_bytes_the_row_does_not_know_is_not_read(self):
         got = self.read({"ALICE-Y": self.OTHER}, sha(self.OLD))
         self.assertNotIsInstance(got, ctp.Moved)
