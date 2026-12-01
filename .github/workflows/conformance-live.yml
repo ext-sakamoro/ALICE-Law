@@ -412,7 +412,8 @@ jobs:
           python3 scripts/test_holder_kind.py
 
       # a holder's pin may declare `g11 none` (copies-only, no G11 self-check) only when conformance/copies-only.toml
-      # lists it, and a listed one must declare it and carry no manifest (scripts/holder_kind.py; nothing read fails)
+      # at the pin's rev lists it, that rev is on this main and still lists it here, and it carries no manifest; an
+      # entry whose holder has no such pin yet is pending for 7 days (scripts/holder_kind.py; nothing read fails)
       # It runs before the copy comparisons: a red copy row (a rollout past its date) would otherwise skip it
       - name: Every holder's pin declares the kind conformance/copies-only.toml gives it
         run: python3 scripts/holder_kind.py --live

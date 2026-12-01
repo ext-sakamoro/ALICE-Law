@@ -126,37 +126,143 @@ class Repo(unittest.TestCase):
         self.assertEqual(hk.check_repo(self.repo({"README.md": "x\n"}), "ALICE-X", law_with(""))[0], 2)
 
 
-class Live(unittest.TestCase):
+DAY = 86400
+T0 = 1_700_000_000
+X = '[[holder]]\nname = "ALICE-X"\nwhy = "public text only"\n'
+
+
+class GitLaw:
+    """an ALICE-Law history: commit(table) appends one commit of the copies-only table at T0 + day days"""
     ROWS = '[[file]]\npath = "scripts/a.py"\nsha256 = "0"\nrepos = ["ALICE-X", "ALICE-Y", "ALICE-Z"]\n'
 
-    def run_live(self, mains: dict[str, dict[str, str]], table: str):
-        law = law_with(table, self.ROWS)
-        return hk.check_live(law, read=lambda name, rel: mains.get(name, {}).get(rel))
+    def __init__(self):
+        self.d = Path(tempfile.mkdtemp(prefix="holder-kind-git-law-"))
+        (self.d / "conformance").mkdir()
+        (self.d / hk.SHARED).write_text(self.ROWS, encoding="utf-8")
+        subprocess.run(["git", "init", "-q", str(self.d)], check=True)
 
-    def test_every_main_agreeing_passes(self):
-        mains = {"ALICE-X": {hk.PIN: COPIES}, "ALICE-Y": {hk.PIN: PIN, hk.MANIFEST: "x"}}
-        verdict, found, n = self.run_live(mains, '[[holder]]\nname = "ALICE-X"\nwhy = "public text only"\n')
-        self.assertEqual((verdict, found, n), (0, [], 2))
+    def commit(self, table: str, day: float = 0) -> str:
+        (self.d / hk.TABLE).write_text(table, encoding="utf-8")
+        when = f"@{int(T0 + day * DAY)} +0000"
+        env = {"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when, "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
+               "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+        g = ["git", "-C", str(self.d), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(g + ["add", "-A"], check=True, env=env)
+        subprocess.run(g + ["commit", "-qm", f"day {day}", "--allow-empty"], check=True, env=env)
+        return subprocess.run(["git", "-C", str(self.d), "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True, encoding="utf-8").stdout.strip()
 
-    def test_a_main_that_flipped_itself_is_red(self):
-        mains = {"ALICE-X": {hk.PIN: PIN}, "ALICE-Y": {hk.PIN: COPIES}}
-        verdict, found, _ = self.run_live(mains, "")
+    def side(self, table: str) -> str:
+        """a commit off HEAD's line (a branch commit), HEAD unchanged"""
+        head = subprocess.run(["git", "-C", str(self.d), "rev-parse", "HEAD"], check=True, capture_output=True,
+                              text=True, encoding="utf-8").stdout.strip()
+        sha = self.commit(table)
+        subprocess.run(["git", "-C", str(self.d), "reset", "-q", "--hard", head], check=True)
+        return sha
+
+
+def pin(rev: str, copies: bool) -> str:
+    return "name ALICE-X\nrev " + rev + "\ntable-sha256 " + "b" * 64 + "\nchecker-sha256 " + "c" * 64 + "\n" + (
+        "g11 none\n" if copies else "")
+
+
+class Live(unittest.TestCase):
+    def run_live(self, law: GitLaw, mains: dict[str, dict[str, str]], now_day: float = 1):
+        return hk.check_live(law.d, read=lambda name, rel: mains.get(name, {}).get(rel), now=T0 + now_day * DAY)
+
+    def test_law_lands_first_then_the_pin_both_green(self):
+        law = GitLaw()
+        old = law.commit("")
+        x = law.commit(X, day=1)
+        # the entry is on main, the holder's pin still names the old rev: pending, green
+        verdict, found, n, pending = self.run_live(law, {"ALICE-X": {hk.PIN: pin(old, False)}}, now_day=2)
+        self.assertEqual((verdict, found, n), (0, [], 1))
+        self.assertEqual(len(pending), 1)
+        self.assertIn("pending pin, listed 1.0 d ago", pending[0])
+        # no pin at all yet is pending too
+        self.assertEqual(self.run_live(law, {"ALICE-X": {}}, now_day=2)[0], 0)
+        # the pin lands at the rev that lists it: green, nothing pending
+        self.assertEqual(self.run_live(law, {"ALICE-X": {hk.PIN: pin(x, True)}}, now_day=2), (0, [], 1, []))
+
+    def test_a_pending_pin_turns_red_after_the_limit(self):
+        law = GitLaw()
+        old = law.commit("")
+        law.commit(X, day=1)
+        mains = {"ALICE-X": {hk.PIN: pin(old, False)}}
+        self.assertEqual(self.run_live(law, mains, now_day=1 + hk.PENDING_DAYS - 0.1)[0], 0)
+        verdict, found, _, pending = self.run_live(law, mains, now_day=1 + hk.PENDING_DAYS + 0.1)
+        self.assertEqual((verdict, pending), (1, []))
+        self.assertIn("bump its pin", found[0])
+
+    def test_the_age_counts_from_the_oldest_commit_of_the_unbroken_listing(self):
+        law = GitLaw()
+        old = law.commit("")
+        law.commit(X, day=1)
+        law.commit(X + '[[holder]]\nname = "ALICE-Z"\nwhy = "z"\n', day=5)  # another entry: X's age is unchanged
+        self.assertIn("listed 5.0 d ago", self.run_live(law, {"ALICE-X": {hk.PIN: pin(old, False)}}, now_day=6)[3][0])
+        law.commit("", day=6)
+        law.commit(X, day=7)  # removed and listed again: the age restarts
+        self.assertIn("listed 1.0 d ago", self.run_live(law, {"ALICE-X": {hk.PIN: pin(old, False)}}, now_day=8)[3][0])
+
+    def test_a_pin_at_a_branch_commit_is_red(self):
+        # the holder lands first, naming an ALICE-Law commit not on main that lists it
+        law = GitLaw()
+        law.commit("")
+        branch = law.side(X)
+        verdict, found, _, _ = self.run_live(law, {"ALICE-X": {hk.PIN: pin(branch, True)}})
+        self.assertEqual(verdict, 1)
+        self.assertIn("not on this ALICE-Law's main", found[0])
+
+    def test_a_pin_at_an_unknown_rev_is_red(self):
+        law = GitLaw()
+        law.commit(X)
+        self.assertEqual(self.run_live(law, {"ALICE-X": {hk.PIN: pin("e" * 40, True)}})[0], 1)
+
+    def test_main_removes_the_entry_and_the_stale_pin_is_red(self):
+        law = GitLaw()
+        x = law.commit(X)
+        law.commit("", day=1)
+        verdict, found, _, _ = self.run_live(law, {"ALICE-X": {hk.PIN: pin(x, True)}}, now_day=2)
+        self.assertEqual(verdict, 1)
+        self.assertTrue(any("no longer does" in f for f in found), found)
+
+    def test_a_pin_that_flipped_itself_is_red(self):
+        law = GitLaw()
+        y = law.commit("")
+        verdict, found, _, _ = self.run_live(law, {"ALICE-Y": {hk.PIN: pin(y, True)}})
         self.assertEqual(verdict, 1)
         self.assertTrue(any("ALICE-Y" in f and "does not list it" in f for f in found), found)
 
-    def test_a_listed_holder_whose_main_does_not_declare_it_is_red(self):
-        mains = {"ALICE-X": {hk.PIN: PIN}}
-        verdict, found, _ = self.run_live(mains, '[[holder]]\nname = "ALICE-X"\nwhy = "public text only"\n')
-        self.assertEqual(verdict, 1, found)
+    def test_a_pin_at_a_listing_rev_without_the_declaration_is_red(self):
+        law = GitLaw()
+        x = law.commit(X)
+        verdict, found, _, _ = self.run_live(law, {"ALICE-X": {hk.PIN: pin(x, False)}})
+        self.assertEqual(verdict, 1)
+        self.assertIn("does not say 'g11 none'", found[0])
+
+    def test_a_copies_only_holder_with_a_manifest_is_red(self):
+        law = GitLaw()
+        x = law.commit(X)
+        self.assertEqual(self.run_live(law, {"ALICE-X": {hk.PIN: pin(x, True), hk.MANIFEST: "x"}})[0], 1)
+
+    def test_g11_holders_and_agreeing_copies_only_pass(self):
+        law = GitLaw()
+        x = law.commit(X)
+        mains = {"ALICE-X": {hk.PIN: pin(x, True)}, "ALICE-Y": {hk.PIN: pin(x, False), hk.MANIFEST: "x"},
+                 "ALICE-Z": {hk.PIN: pin("e" * 40, False), hk.MANIFEST: "x"}}  # a G11 pin's rev is not this check's
+        self.assertEqual(self.run_live(law, mains), (0, [], 3, []))
 
     def test_an_unreadable_main_is_not_judged(self):
         def read(name, rel):
             raise OSError("fetch failed")
-        law = law_with("", self.ROWS)
-        self.assertEqual(hk.check_live(law, read=read)[0], 2)
+        law = GitLaw()
+        law.commit("")
+        self.assertEqual(hk.check_live(law.d, read=read, now=T0)[0], 2)
 
     def test_no_pin_read_compares_nothing(self):
-        self.assertEqual(self.run_live({}, "")[0], 2)
+        law = GitLaw()
+        law.commit("")
+        self.assertEqual(self.run_live(law, {})[0], 2)
 
 
 if __name__ == "__main__":
