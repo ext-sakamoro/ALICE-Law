@@ -5,7 +5,9 @@ The rows (path, repositories, alternative paths, exemptions) come from the exist
 or with --registry from a registry of shared files: lines `path<TAB>repo,repo[:alt-path]
 [<TAB>state[<TAB>next=<blob>]]` (`-` for the repositories of a row every copy of which is exempted, the
 exemptions kept from the table), `#` comments; a registry without a row the table has is refused (exit 2, the
-paths named: the row would be dropped). With --discover, every file under
+paths named: the row would be dropped). A registry row with a `template=<path>` column is the registry's own (its
+holders copy a template kept beside the registry) and not a row of this table: --registry and --next-from leave it
+out, and one on a path the table tracks is refused. With --discover, every file under
 shared_files_check.DISCOVERED that is byte-identical in two or more of the rows'
 repositories and has no row becomes a row too. Every row lists each of the rows'
 repositories that has the path on main (a different file there shows as a variant until it
@@ -71,6 +73,7 @@ import collections
 import copy
 import datetime
 import hashlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -137,6 +140,36 @@ def render(entries: list[dict]) -> str:
     return "".join(out)
 
 
+# the registry's optional trailing columns that are not this table's: `template=<path>` (the row's holders copy a
+# template kept beside the registry, outside this table: the registry's own row, never a row here) and
+# `not=<repo> <reason>` (a repository that holds another file at the path on purpose). Read like the registry's own
+# reader: a template= column from the third on, a not= column from the fourth on, taken out before the state and
+# next= are read, so their place among the columns does not matter. Both forms are fixed by
+# scripts/testdata/registry_columns.tsv and its expected reading, which the registry's reader is tested against too.
+TEMPLATE = re.compile(r"^template=((?!/)(?!(?:.*/)?\.\.(?:/|$))[A-Za-z0-9._/-]+)$")
+
+
+def registry_columns(cols: list[str], n: int) -> tuple[list[str], str]:
+    """(the columns without template= and not=, the template path or ""); a template= column that is not one
+    well-formed relative path is an error"""
+    tpls = [c.strip() for c in cols[2:] if c.strip().startswith("template=")]
+    if len(tpls) > 1 or (tpls and not TEMPLATE.match(tpls[0])):
+        raise sfc.Unreadable(f"registry line {n}: {', '.join(tpls)!r} is not one `template=<relative path>`")
+    kept = [c for i, c in enumerate(cols)
+            if i < 2 or not (c.strip().startswith("template=") or (i >= 3 and c.strip().startswith("not=")))]
+    return kept, (TEMPLATE.match(tpls[0]).group(1) if tpls else "")
+
+
+def template_rows(rows: list[dict], tracked: set[str]) -> list[dict]:
+    """the rows of this table: the registry's template rows are left out, and one on a path the table tracks is an
+    error (a template row may not stand in for a row here)"""
+    on_table = sorted(r["path"] for r in rows if r.get("template") and r["path"] in tracked)
+    if on_table:
+        raise sfc.Unreadable("template= rows on paths this table tracks (the registry has to give them a row of its "
+                             "own, without template=):\n  " + "\n  ".join(on_table))
+    return [r for r in rows if not r.get("template")]
+
+
 def rows_from_registry(text: str) -> list[dict]:
     rows: dict[str, dict] = {}
     for n, raw in enumerate(text.splitlines(), 1):
@@ -145,6 +178,7 @@ def rows_from_registry(text: str) -> list[dict]:
         cols = raw.split("\t")
         if len(cols) < 2:
             raise sfc.Unreadable(f"registry line {n}: needs path<TAB>repos")
+        cols, template = registry_columns(cols, n)
         state = cols[2].strip() if len(cols) > 2 and cols[2].strip() else "enforced"
         nxt = cols[3].strip()[len("next="):] if len(cols) > 3 and cols[3].strip().startswith("next=") else ""
         order: list[str] = []
@@ -156,7 +190,8 @@ def rows_from_registry(text: str) -> list[dict]:
             if alt:
                 paths[repo] = alt
         hold = EXIT_NEXT if nxt else (EXIT_PENDING if state != "enforced" else "")
-        row = {"path": cols[0].strip(), "order": order, "paths": paths, "exempt": {}, "hold": hold, "next": nxt}
+        row = {"path": cols[0].strip(), "order": order, "paths": paths, "exempt": {}, "hold": hold, "next": nxt,
+               "template": template}
         prev = rows.get(row["path"])
         if prev is not None and (sorted(prev["order"]) != sorted(order) or prev["paths"] != paths):
             raise sfc.Unreadable(f"registry line {n}: {row['path']} listed twice with different repositories")
@@ -164,9 +199,10 @@ def rows_from_registry(text: str) -> list[dict]:
     return list(rows.values())
 
 
-def next_ids(text: str) -> dict[str, str]:
-    """path -> the registry's next= blob id (rows without one are left out)"""
-    return {r["path"]: r["next"] for r in rows_from_registry(text) if r.get("next")}
+def next_ids(text: str, tracked: set[str] = frozenset()) -> dict[str, str]:
+    """path -> the registry's next= blob id (rows without one and the registry's template rows are left out; a
+    template row on a path of `tracked`, the table's paths, is an error)"""
+    return {r["path"]: r["next"] for r in template_rows(rows_from_registry(text), set(tracked)) if r.get("next")}
 
 
 def registry_drift(planned_ids: dict[str, str], old: dict[str, dict], targets: dict[str, tuple[str, str]]) -> list[str]:
@@ -603,7 +639,7 @@ def main(argv: list[str]) -> int:
         OWN_ROWS[:] = own_rows
         old = {e["path"]: e for e in old_entries}
         if a.registry is not None:
-            rows = rows_from_registry(a.registry.read_text(encoding="utf-8"))
+            rows = template_rows(rows_from_registry(a.registry.read_text(encoding="utf-8")), set(old))
             missing = sorted(set(old) - {r["path"] for r in rows})
             if missing:
                 # a registry run rewrites every row from the registry, so a row of the table it lacks would vanish
@@ -644,7 +680,7 @@ def main(argv: list[str]) -> int:
                       f"{len(unseen)}" + (f" ({', '.join(unseen)})" if unseen else "")
                       + "; a private holder that no row names is not found by this scan")
             widen(rows, repo_of, extra)
-            planned_ids = next_ids(a.next_from.read_text(encoding="utf-8")) if a.next_from else None
+            planned_ids = next_ids(a.next_from.read_text(encoding="utf-8"), set(old)) if a.next_from else None
             drift = registry_drift(planned_ids, old, targets) if planned_ids is not None else []
             if drift:
                 raise sfc.Unreadable("the registry and the table disagree on what is planned:\n  " + "\n  ".join(drift))
