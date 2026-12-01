@@ -207,6 +207,29 @@ class Bump(unittest.TestCase):
         self.assertEqual((self.holder / "scripts" / "uni.py").read_bytes(), self.uni)
         self.assertTrue(pin.read_text(encoding="utf-8").endswith("visibility private\n"))
 
+    def test_a_copies_only_holder_keeps_its_declaration_and_takes_its_copies(self):
+        # a copies-only holder (g11 none, scripts/holder_kind.py) is reachable by the bump: the copies are written and
+        # the declaration survives the rewritten pin
+        pin = self.holder / ".github" / "shared-files-pin"
+        pin.write_text(pin.read_text(encoding="utf-8") + "g11 none\n", encoding="utf-8")
+        git(self.holder, "add", "-A")
+        git(self.holder, "commit", "-q", "-m", "c")
+        code, out = self.run_bump()
+        self.assertEqual(code, 0, out)
+        text = pin.read_text(encoding="utf-8")
+        self.assertTrue(text.endswith("g11 none\n"), text)
+        self.assertIn(f"rev {self.rev}\n", text)
+        self.assertEqual((self.holder / "scripts" / "moving.py").read_bytes(), self.v2)
+
+    def test_a_malformed_declaration_stops_the_bump(self):
+        pin = self.holder / ".github" / "shared-files-pin"
+        pin.write_text(pin.read_text(encoding="utf-8") + "g11 maybe\n", encoding="utf-8")
+        git(self.holder, "add", "-A")
+        git(self.holder, "commit", "-q", "-m", "m")
+        code, out = self.run_bump()
+        self.assertEqual(code, 2, out)
+        self.assertIn("g11 none", out)
+
     def test_bytes_that_do_not_have_the_row_s_sha256_are_not_built(self):
         self.table(holder_in_uniform=True, uni_sha="1" * 64)
         self.commit_law()

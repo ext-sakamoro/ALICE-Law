@@ -409,6 +409,13 @@ jobs:
           python3 scripts/test_gen_shared_files.py
           python3 scripts/test_shared_files_strict.py
           python3 scripts/test_conformance_live_workflow.py
+          python3 scripts/test_holder_kind.py
+
+      # a holder's pin may declare `g11 none` (copies-only, no G11 self-check) only when conformance/copies-only.toml
+      # lists it, and a listed one must declare it and carry no manifest (scripts/holder_kind.py; nothing read fails)
+      # It runs before the copy comparisons: a red copy row (a rollout past its date) would otherwise skip it
+      - name: Every holder's pin declares the kind conformance/copies-only.toml gives it
+        run: python3 scripts/holder_kind.py --live
 
       - name: Each source commit is on main with the entry's bytes
         run: python3 scripts/shared_files_check.py --table conformance/shared-files.toml --fetch

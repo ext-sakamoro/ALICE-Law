@@ -1,0 +1,5 @@
+# Holders of shared files that are not G11 holders: they carry shared copies (rows of conformance/shared-files.toml
+# list them) and a .github/shared-files-pin with the line `g11 none`, so a fixture bump reaches them, but they have no
+# alice-law-conformance.toml and run no G11 self-check. scripts/holder_kind.py checks every pin's declaration against
+# this list (a repository's own pin cannot make it copies-only without a change here) and refuses a listed repository
+# that has a manifest. Each entry: name, and why it holds copies without G11.

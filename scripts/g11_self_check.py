@@ -71,6 +71,9 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import holder_kind  # noqa: E402
+
 LAW = Path(__file__).resolve().parent.parent
 PIN = ".github/shared-files-pin"
 G11_PIN = ".github/g11-table-pin"
@@ -842,6 +845,24 @@ def main(argv: list[str] | None = None, law: Path = LAW) -> int:
         print(f"g11 self-check: {why}: nothing was checked", file=sys.stderr)
         return 2
     pin_text = (repo / PIN).read_text(encoding="utf-8")
+    # the holder's kind (scripts/holder_kind.py): a pin declaring `g11 none` is a copies-only holder, which runs no G11
+    # self-check, and the declaration must agree with conformance/copies-only.toml here
+    try:
+        kind_found = holder_kind.problems(a.name, pin_text, (repo / holder_kind.MANIFEST).is_file(),
+                                          holder_kind.listed(law))
+        kind = holder_kind.declared_kind(pin_text) if not kind_found else None
+    except (ValueError, OSError) as e:
+        print(f"g11 self-check: {e}: nothing was checked", file=sys.stderr)
+        return 2
+    if kind_found:
+        for f in kind_found:
+            print(f"g11 self-check: holder-kind: exit 1: {f}")
+        print(f"g11 self-check: {a.name}: finding")
+        return 1
+    if kind == holder_kind.COPIES_ONLY:
+        print(f"g11 self-check: {a.name} is a copies-only holder (its pin says 'g11 none' and "
+              f"{holder_kind.TABLE} lists it): it has no G11 self-check: nothing was checked", file=sys.stderr)
+        return 2
     rev = pin_fields(pin_text)["rev"]
     private = visibility(pin_text) == "private"
     with tempfile.TemporaryDirectory() as tmp:  # removed however the checks end
