@@ -23,7 +23,10 @@ failure in every other case. A package
 with no test target prints that and exits 0: there is nothing that should have run.
 
 The logs may carry ANSI colour, GitHub's `job<TAB>step<TAB>timestamp ` prefix, and Windows
-paths (`tests\\x.rs`).
+paths (`tests\\x.rs`). A GitHub log keeps stdout and stderr on separate pipes, so a `Running`
+line (stderr) lands anywhere relative to its `running N tests` block (stdout); such a log is read
+per (job, step) by pairing the two sequences in order (harness = false targets take no block), and a
+step whose counts differ is a failure naming the step (cargo test with 2>&1 there makes it pairable).
 
     python3 scripts/tests_ran_check.py [--root DIR] [--metadata FILE] LOG [LOG ...]
 """
@@ -52,6 +55,13 @@ IGNORE_ATTR = re.compile(r"#\[ignore\b(?:\s*=\s*\"([^\"]*)\")?")
 FN = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
 TRACKED_REASON = ("known defect:", "src gap:")
 LEDGER = "docs/oracle-status.md"
+# a GitHub log line: `<job>\t<step>\t<timestamp> <text>`; its stdout and stderr come through separate pipes, so a
+# target's `Running` line (cargo, stderr) can land anywhere relative to its `running N tests` block (the test binary,
+# stdout): ALICE-Bridge run 46831864922 shows `Running tests/integration_tests.rs` inside the lib's 256-test output
+# the runner writes `##[group]Run <command>` at the start of each step, in order with both streams; `gh run view
+# --log` names every step "UNKNOWN STEP", so this line is what separates the steps of a job
+GH_STEP = re.compile(r"^##\[group\]Run ")
+GH_LINE = re.compile(r"^([^\t]*)\t([^\t]*)\t\d{4}-\d\d-\d\dT[0-9:.]+Z ?(.*)$")
 RERUN = re.compile(r"error: test failed, to rerun pass `--test ([^`]+)`")
 
 
@@ -112,12 +122,83 @@ def targets_from_metadata(meta: dict) -> list[Target]:
     return out
 
 
-def read_runs(text: str) -> tuple[list[Run], set[str]]:
+def read_runs(text: str, no_harness: frozenset[str] = frozenset()) -> tuple[list[Run], set[str], list[str]]:
+    """(runs, targets named by `error: test failed, to rerun pass --test`, unpairable steps)
+
+    A GitHub log is read per (job, step): the step's stderr sequence (`Running <file>.rs`, `Doc-tests`) is paired in
+    order with its stdout sequence of `running N tests` … `test result:` blocks, skipping the Running lines of
+    harness = false targets (`no_harness`: their paths), which print no block. A step whose two counts differ is
+    unpairable: it is named and none of its runs is read. Any other log (one 2>&1 pipe: the order is the order
+    written) is read by position."""
+    lines = [ANSI.sub("", raw) for raw in text.splitlines()]
+    gh = [GH_LINE.match(x) for x in lines]
+    if lines and sum(1 for m in gh if m) * 2 > len(lines):
+        return read_runs_paired(gh, no_harness)
+    runs, failed = read_runs_positional(lines)
+    return runs, failed, []
+
+
+def read_runs_paired(gh: list, no_harness: frozenset[str]) -> tuple[list[Run], set[str], list[str]]:
+    steps: dict[tuple[str, str, int], list[str]] = {}
+    nth: dict[tuple[str, str], int] = {}
+    for m in gh:
+        if not m:
+            continue
+        key = (m.group(1), m.group(2))
+        body = ANSI.sub("", m.group(3))
+        if GH_STEP.match(body):
+            nth[key] = nth.get(key, 0) + 1
+        steps.setdefault((*key, nth.get(key, 0)), []).append(body)
+    runs: list[Run] = []
+    failed: set[str] = set()
+    unpairable: list[str] = []
+    for (job, step, n), body in steps.items():
+        events: list[Run | None] = []   # a Run per harness target's Running line, None for Doc-tests
+        blocks: list[Run] = []          # (count, ok, executed) carried on a placeholder Run
+        cur: Run | None = None
+        for line in body:
+            f = RERUN.search(line)
+            if f:
+                failed.add(f.group(1))
+            m = RUNNING.search(line)
+            if m:
+                path = _norm(m.group(2))
+                if path not in no_harness:
+                    events.append(Run(path))
+                else:
+                    runs.append(Run(path))  # harness = false: its Running line is the evidence
+                continue
+            if SECTION_END.search(line):
+                events.append(None)
+                continue
+            c = COUNT.search(line)
+            if c:
+                cur = Run("", count=int(c.group(1)))
+                blocks.append(cur)
+                continue
+            r = RESULT.search(line)
+            if r and cur is not None:
+                cur.ok = r.group(1) == "ok"
+                cur.executed = sum(int(x.group(1)) for x in (PASSED.search(line), FAILED_N.search(line)) if x)
+                cur = None
+        if not events:
+            continue  # no cargo Running line: a binary run on its own (a wasm runner), not a cargo test step
+        if len(events) != len(blocks):
+            unpairable.append(f"{job} / {step} #{n}: {len(events)} Running / Doc-tests line(s) and {len(blocks)} "
+                              "`running N tests` block(s) cannot be paired (run cargo test with 2>&1 in this step)")
+            continue
+        for e, b in zip(events, blocks):
+            if e is not None:
+                e.count, e.ok, e.executed = b.count, b.ok, b.executed
+                runs.append(e)
+    return runs, failed, unpairable
+
+
+def read_runs_positional(lines: list[str]) -> tuple[list[Run], set[str]]:
     runs: list[Run] = []
     failed: set[str] = set()
     cur: Run | None = None
-    for raw in text.splitlines():
-        line = ANSI.sub("", raw)
+    for line in lines:
         m = RUNNING.search(line)
         if m:
             cur = Run(_norm(m.group(2)))
@@ -145,12 +226,14 @@ def check(targets: list[Target], logs: list[str]) -> tuple[list[str], list[str]]
     """(findings, notes): an empty findings list means every target ran"""
     runs: list[Run] = []
     failed: set[str] = set()
+    no_harness = frozenset(p for t in targets if not t.harness for p in t.paths)
+    findings, notes = [], []
     for text in logs:
-        r, f = read_runs(text)
+        r, f, unpairable = read_runs(text, no_harness)
         runs += r
         failed |= f
-    findings, notes = [], []
-    if not runs:
+        findings += unpairable
+    if not runs and not findings:
         return ["no `Running <file>.rs` line in the logs: nothing was read"], notes
     for t in sorted(targets, key=lambda t: t.name):
         mine = [r for r in runs if r.path in t.paths]

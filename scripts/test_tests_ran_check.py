@@ -164,6 +164,88 @@ class Verdict(unittest.TestCase):
         f, _ = self.verdict(meta, LIB + self.all_ignored(1), ran("tests/i.rs", 1, ok=False))
         self.assertEqual(len(f), 1, f)
 
+    @staticmethod
+    def gh(job: str, step: str, lines: list[str]) -> str:
+        return "".join(f"{job}\t{step}\t2026-12-02T05:00:00.0000000Z {x}\n" for x in lines)
+
+    def test_a_github_log_pairs_running_lines_with_blocks_in_order_not_by_position(self):
+        # ALICE-Bridge run 46831864922: stderr's Running lines land inside the lib's stdout block
+        log = self.gh("test", "Test", [
+            "     Running unittests src/lib.rs (target/debug/deps/p-1)",
+            "running 256 tests",
+            "     Running tests/a.rs (target/debug/deps/a-1)",
+            "     Running tests/b.rs (target/debug/deps/b-1)",
+            "test result: ok. 256 passed; 0 failed; 0 ignored",
+            "running 6 tests",
+            "test result: ok. 6 passed; 0 failed; 0 ignored",
+            "running 20 tests",
+            "test result: ok. 20 passed; 0 failed; 0 ignored",
+            "   Doc-tests p",
+            "running 0 tests",
+            "test result: ok. 0 passed; 0 failed; 0 ignored",
+        ])
+        f, _ = self.verdict(package(self.root, ["a", "b"]), log)
+        self.assertEqual(f, [])
+
+    def test_a_step_whose_counts_differ_is_unpairable_and_named(self):
+        log = self.gh("test", "Test", [
+            "     Running tests/a.rs (target/debug/deps/a-1)",
+            "     Running tests/b.rs (target/debug/deps/b-1)",
+            "running 3 tests",
+            "test result: ok. 3 passed; 0 failed; 0 ignored",
+        ])
+        f, _ = self.verdict(package(self.root, ["a", "b"]), log)
+        self.assertTrue(any(x.startswith("test / Test #0: 2 Running") and "cannot be paired" in x for x in f), f)
+        # none of its runs is read: from another step, a ran and b did not
+        f2, _ = self.verdict(package(self.root, ["a", "b"]),
+                             log + self.gh("test", "Other", ["     Running tests/a.rs (x)", "running 1 test",
+                                                              "test result: ok. 1 passed; 0 failed"]))
+        self.assertTrue(any("cannot be paired" in x for x in f2), f2)
+        self.assertTrue(any(x.startswith("tests/b.rs: never ran") for x in f2), f2)
+
+    def test_steps_of_one_job_are_split_at_the_runner_step_line(self):
+        # `gh run view --log` names every step UNKNOWN STEP; a wasm runner step prints blocks with no Running line
+        log = self.gh("test", "UNKNOWN STEP", [
+            "##[group]Run cargo test",
+            "     Running tests/a.rs (target/debug/deps/a-1)",
+            "running 2 tests",
+            "test result: ok. 2 passed; 0 failed",
+            "##[group]Run wasmtime run target/x.wasm",
+            "running 5 tests",
+            "test result: ok. 5 passed; 0 failed",
+            "##[group]Run cargo test --test b",
+            "running 1 test",
+            "     Running tests/b.rs (target/debug/deps/b-1)",
+            "test result: ok. 1 passed; 0 failed",
+        ])
+        f, _ = self.verdict(package(self.root, ["a", "b"]), log)
+        self.assertEqual(f, [])
+
+    def test_a_harness_false_running_line_takes_no_block_when_pairing(self):
+        extra = '\n[[test]]\nname = "h"\npath = "tests/h.rs"\nharness = false\n'
+        meta = package(self.root, ["h", "a"], extra)
+        log = self.gh("test", "Test", [
+            "     Running tests/h.rs (target/debug/deps/h-1)",
+            "     Running tests/a.rs (target/debug/deps/a-1)",
+            "custom runner output",
+            "running 2 tests",
+            "test result: ok. 2 passed; 0 failed",
+        ])
+        f, notes = self.verdict(meta, log)
+        self.assertEqual(f, [])
+        self.assertTrue(any("tests/h.rs: harness = false" in n for n in notes), notes)
+
+    def test_a_binary_that_panics_mid_run_has_no_ok_result(self):
+        for log in (self.gh("test", "Test", ["     Running tests/a.rs (target/debug/deps/a-1)", "running 2 tests",
+                                              "thread 'main' panicked at src/x.rs:1:1",
+                                              "error: test failed, to rerun pass `--test a`"]),
+                    "     Running tests/a.rs (target/debug/deps/a-1)\nrunning 2 tests\n"
+                    "thread 'main' panicked\nerror: test failed, to rerun pass `--test a`\n"):
+            with self.subTest(gh=log.startswith("test\t")):
+                f, _ = self.verdict(package(self.root, ["a"]), LIB + log)
+                self.assertEqual(len(f), 1, f)
+                self.assertIn("tests/a.rs: no run with tests ended in `test result: ok`", f[0])
+
     def test_harness_false_counts_its_running_line_and_is_marked(self):
         extra = '\n[[test]]\nname = "h"\npath = "tests/h.rs"\nharness = false\n'
         meta = package(self.root, ["h"], extra)
