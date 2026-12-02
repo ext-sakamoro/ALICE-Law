@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -109,6 +110,59 @@ class Verdict(unittest.TestCase):
                "   Doc-tests p\n\nrunning 3 tests\ntest result: ok. 3 passed\n")
         f, _ = self.verdict(package(self.root, ["a"]), LIB + log)
         self.assertIn("ran 0 tests in every run", f[0])
+
+    def ignored_target(self, attrs: list[str], ledger: str | None):
+        """a target tests/i.rs whose tests carry `attrs` (one #[ignore…] per test), and the oracle ledger"""
+        meta = package(self.root, ["i"])
+        (self.root / "tests").mkdir(exist_ok=True)
+        body = "".join(f"#[test]\n{a}\nfn t{k}() {{}}\n" for k, a in enumerate(attrs))
+        (self.root / "tests" / "i.rs").write_text(body, encoding="utf-8")
+        if ledger is not None:
+            (self.root / "docs").mkdir(exist_ok=True)
+            (self.root / "docs" / "oracle-status.md").write_text(ledger, encoding="utf-8")
+        return meta
+
+    @staticmethod
+    def all_ignored(n: int) -> str:
+        return (f"     Running tests/i.rs (target/debug/deps/i-1)\n\nrunning {n} tests\n"
+                f"test result: ok. 0 passed; 0 failed; {n} ignored; 0 measured\n\n")
+
+    def test_an_all_ignored_target_run_with_include_ignored_is_green(self):
+        meta = self.ignored_target(['#[ignore = "slow: cost measurement"]'] * 2, None)
+        f, notes = self.verdict(meta, LIB + self.all_ignored(2), ran("tests/i.rs", 2))
+        self.assertEqual(f, [])
+        self.assertFalse(any("tracked" in n for n in notes), notes)
+
+    def test_an_all_ignored_target_with_ledger_reasons_is_tracked_not_red(self):
+        meta = self.ignored_target(['#[ignore = "known defect: X-1 drifts"]', '#[ignore = "src gap: Y-2"]'],
+                                   "- `t0` (i.rs) — known defect: X-1 drifts\n- `t1` (i.rs) — src gap: Y-2\n")
+        f, notes = self.verdict(meta, LIB + self.all_ignored(2))
+        self.assertEqual(f, [])
+        self.assertTrue(any("tests/i.rs: tracked" in n for n in notes), notes)
+
+    def test_any_other_all_ignored_target_is_red(self):
+        led = "- `t0` (i.rs) — known defect: X-1\n- `t1` (i.rs) — known defect: X-2\n"
+        cases = {
+            "a plain reason": (['#[ignore = "slow"]', '#[ignore = "known defect: X-2"]'], led),
+            "a bare #[ignore]": (['#[ignore = "known defect: X-1"]', "#[ignore]"], led),
+            "a test missing from the ledger": (['#[ignore = "known defect: X-1"]'] * 2,
+                                               "- `t0` (i.rs) — known defect: X-1\n"),
+            "no ledger at all": (['#[ignore = "known defect: X-1"]'] * 2, None),
+            # ignored some other way (a macro, cfg_attr): no reason can be read, so it is not tracked
+            "no #[ignore] in the file": (["#[cfg_attr(all(), allow(dead_code))]"] * 2, led),
+        }
+        for label, (attrs, ledger) in cases.items():
+            with self.subTest(label):
+                for d in ("tests", "docs"):
+                    shutil.rmtree(self.root / d, ignore_errors=True)
+                f, _ = self.verdict(self.ignored_target(attrs, ledger), LIB + self.all_ignored(2))
+                self.assertEqual(len(f), 1, f)
+                self.assertIn("every test was ignored", f[0])
+
+    def test_a_failed_include_ignored_run_does_not_make_it_green(self):
+        meta = self.ignored_target(['#[ignore = "slow"]'], None)
+        f, _ = self.verdict(meta, LIB + self.all_ignored(1), ran("tests/i.rs", 1, ok=False))
+        self.assertEqual(len(f), 1, f)
 
     def test_harness_false_counts_its_running_line_and_is_marked(self):
         extra = '\n[[test]]\nname = "h"\npath = "tests/h.rs"\nharness = false\n'
