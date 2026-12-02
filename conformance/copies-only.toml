@@ -85,11 +85,35 @@ name = "ALICE-Markup"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
+name = "ALICE-Navigation"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
 name = "ALICE-Presence"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
+name = "ALICE-Queue"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-SIMD"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Search"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Settlement"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
 name = "ALICE-Signal"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Space"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
