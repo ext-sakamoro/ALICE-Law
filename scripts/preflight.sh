@@ -38,6 +38,7 @@ python3 scripts/run_tests_shifted_clock.py
 python3 scripts/test_workflow_gh_token_check.py
 python3 scripts/workflow_gh_token_check.py
 python3 scripts/test_g11_table_check.py
+python3 scripts/test_tests_ran_check.py
 python3 scripts/test_g11_table_gen.py
 python3 scripts/test_g11_self_check.py
 python3 scripts/test_g11_fixture_bump.py
