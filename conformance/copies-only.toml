@@ -13,7 +13,15 @@ name = "ALICE-Audio"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
+name = "ALICE-Audit"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
 name = "ALICE-Auth"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-BLE"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
@@ -25,11 +33,27 @@ name = "ALICE-Cache"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
+name = "ALICE-Cloud-Gateway"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
 name = "ALICE-Codec"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
 name = "ALICE-Compiler"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Container"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-DataShield"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Drone"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
