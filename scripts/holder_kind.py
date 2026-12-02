@@ -15,6 +15,16 @@ hide behind the declaration.
     holder_kind.py --repo DIR --name ALICE-X      the repository's committed pin and tree against this checkout's table
     holder_kind.py --live                         every holder's main (the rows' repositories and the listed ones)
 
+--live judges each holder at the revision its pin names (the table a fixture bump wrote the pin against), so the
+two landings of a new copies-only holder (this table's entry, then the holder's pin) are green in that order:
+  1. the pin agrees with the table at its rev: 'g11 none' exactly when that table lists the holder
+  2. a copies-only pin with a manifest is refused
+  3. a 'g11 none' pin whose rev is not an ancestor of this checkout's HEAD is refused (a pin cannot name a branch
+     commit that lists it)
+  4. listed at the pin's rev but no longer listed here: refused (an old pin does not hide a removal)
+  5. listed here but not at the pin's rev (or no pin yet): pending, shown with the entry's age; refused once the
+     entry is older than PENDING_DAYS, so a holder that never gets its pin does not stay green
+
 Exit 0 when every repository read agrees, 1 on a finding, 2 when an input cannot be read or nothing was compared.
 """
 from __future__ import annotations
@@ -23,6 +33,7 @@ import argparse
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 
@@ -33,6 +44,7 @@ PIN = ".github/shared-files-pin"
 MANIFEST = "alice-law-conformance.toml"
 G11 = "g11"
 COPIES_ONLY = "copies-only"
+PENDING_DAYS = 7
 
 
 def declared_kind(pin_text: str) -> str:
@@ -54,7 +66,11 @@ def listed(law: Path = LAW) -> dict[str, str]:
     ALICE-Law without the table (a revision before it) lists none, so every `g11 none` there is refused"""
     if not (law / TABLE).is_file():
         return {}
-    data = tomllib.loads((law / TABLE).read_text(encoding="utf-8"))
+    return parse_table((law / TABLE).read_text(encoding="utf-8"))
+
+
+def parse_table(text: str) -> dict[str, str]:
+    data = tomllib.loads(text)
     out: dict[str, str] = {}
     for e in data.get("holder", []):
         name, why = e.get("name"), e.get("why")
@@ -107,10 +123,85 @@ def holders(law: Path = LAW) -> list[str]:
     return sorted(names | set(listed(law)))
 
 
-def check_live(law: Path = LAW, read=None) -> tuple[int, list[str], int]:
-    """(verdict, findings, repositories compared): each holder's main; `read(name, rel)` gives a file's text at main
-    or None (default: a blob-less clone per repository, sfc.Remote)"""
-    table = listed(law)
+def git(law: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(law), *args], capture_output=True, text=True, encoding="utf-8")
+
+
+def pin_rev(pin_text: str) -> str | None:
+    revs = [ln.split()[1] for ln in pin_text.splitlines() if len(ln.split()) == 2 and ln.split()[0] == "rev"]
+    return revs[0] if len(revs) == 1 else None
+
+
+def listed_at(law: Path, rev: str) -> dict[str, str] | None:
+    """the table at rev of this checkout's history ({} before the table existed); None when rev is not a commit here"""
+    if git(law, "cat-file", "-e", f"{rev}^{{commit}}").returncode != 0:
+        return None
+    r = git(law, "show", f"{rev}:{TABLE}")
+    return parse_table(r.stdout) if r.returncode == 0 else {}
+
+
+def on_head(law: Path, rev: str) -> bool:
+    return git(law, "merge-base", "--is-ancestor", rev, "HEAD").returncode == 0
+
+
+def listed_since(law: Path, name: str) -> int:
+    """commit time of the oldest commit of HEAD's unbroken run of table revisions that list name"""
+    log = git(law, "log", "--format=%H %ct", "HEAD", "--", TABLE)
+    if log.returncode != 0:
+        raise ValueError(f"git log of {TABLE} failed: {log.stderr.strip()}")
+    since = None
+    for line in log.stdout.splitlines():
+        sha, ct = line.split()
+        r = git(law, "show", f"{sha}:{TABLE}")
+        if r.returncode != 0 or name not in parse_table(r.stdout):
+            break
+        since = int(ct)
+    if since is None:
+        raise ValueError(f"{name} is listed at HEAD but no commit of {TABLE} lists it")
+    return since
+
+
+def judge(law: Path, name: str, pin: str | None, manifest: bool, here: dict[str, str], now: float
+          ) -> tuple[list[str], list[str]]:
+    """(findings, pending notes) for one holder judged at its pin's rev (rules 1-5 of the module doc)"""
+    kind, at = None, {}
+    if pin is not None:
+        try:
+            kind = declared_kind(pin)
+        except ValueError as e:
+            return [f"{name}: {e}"], []
+        rev = pin_rev(pin)
+        if rev is None:
+            return [f"{name}: its pin has no single 'rev' line"], []
+        at = listed_at(law, rev)
+        if kind == COPIES_ONLY and not on_head(law, rev):  # an unknown rev is not on HEAD either
+            return [f"{name}: its pin says 'g11 none' at {rev[:12]}, which is not on this ALICE-Law's main"], []
+        at = at or {}
+        found = []
+        if kind == COPIES_ONLY and name not in at:
+            found.append(f"{name}: its pin says 'g11 none' but {TABLE} at {rev[:12]} does not list it")
+        if kind == G11 and name in at:
+            found.append(f"{name}: {TABLE} at its pin's rev {rev[:12]} lists it but its pin does not say 'g11 none'")
+        if kind == COPIES_ONLY and manifest:
+            found.append(f"{name}: its pin says 'g11 none' but it has {MANIFEST} (a G11 holder cannot declare copies-only)")
+        if name in at and name not in here:
+            found.append(f"{name}: its pin's rev {rev[:12]} lists it copies-only but this ALICE-Law no longer does")
+        if found:
+            return found, []
+    if name in here and name not in at:
+        days = (now - listed_since(law, name)) / 86400
+        note = f"{name}: pending pin, listed {days:.1f} d ago, its pin does not declare 'g11 none' at a rev that lists it yet"
+        if days > PENDING_DAYS:
+            return [f"{note} (over {PENDING_DAYS} d: bump its pin)"], []
+        return [], [note]
+    return [], []
+
+
+def check_live(law: Path = LAW, read=None, now: float | None = None) -> tuple[int, list[str], int, list[str]]:
+    """(verdict, findings, repositories compared, pending notes): each holder's main judged at its pin's rev;
+    `read(name, rel)` gives a file's text at main or None (default: a blob-less clone per repository, sfc.Remote)"""
+    here = listed(law)
+    now = time.time() if now is None else now
     if read is None:
         sys.path.insert(0, str(law / "scripts"))
         import shared_files_check as sfc  # noqa: E402 (this checkout's checker)
@@ -120,7 +211,7 @@ def check_live(law: Path = LAW, read=None) -> tuple[int, list[str], int]:
         def read(name: str, rel: str) -> str | None:
             data = sfc.show(remote(name), "origin/main", rel)
             return data.decode("utf-8") if data is not None else None
-    found, compared, unread = [], 0, []
+    found, pending, compared, unread = [], [], 0, []
     for name in holders(law):
         try:
             pin = read(name, PIN)
@@ -128,15 +219,17 @@ def check_live(law: Path = LAW, read=None) -> tuple[int, list[str], int]:
         except Exception as e:  # noqa: BLE001 (a repository that cannot be read is named, never skipped)
             unread.append(f"{name}: main could not be read ({e})")
             continue
-        if pin is None and name not in table:
+        if pin is None and name not in here:
             continue  # holds shared copies without a pin: not this check's (the copies check reads it)
         compared += 1
-        found += problems(name, pin, manifest, table)
+        f, p = judge(law, name, pin, manifest, here, now)
+        found += f
+        pending += p
     if unread:
-        return 2, found + unread, compared
+        return 2, found + unread, compared, pending
     if compared == 0:
-        return 2, ["no holder with a pin was read: nothing was compared"], 0
-    return (1 if found else 0), found, compared
+        return 2, ["no holder with a pin was read: nothing was compared"], 0, pending
+    return (1 if found else 0), found, compared, pending
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -148,11 +241,13 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     try:
         if a.live:
-            verdict, found, n = check_live()
+            verdict, found, n, pending = check_live()
             for f in found:
                 print(f"holder_kind: {f}", file=sys.stderr)
-            print(f"holder_kind: {n} holder(s) with a pin compared, {len(listed())} copies-only listed, "
-                  f"{len(found)} finding(s)")
+            for p in pending:
+                print(f"holder_kind: {p}")
+            print(f"holder_kind: {n} holder(s) compared, {len(listed())} copies-only listed, "
+                  f"{len(pending)} pending pin, {len(found)} finding(s)")
             return verdict
         if not a.name:
             ap.error("--repo needs --name")
