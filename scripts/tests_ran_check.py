@@ -36,7 +36,10 @@ from pathlib import Path, PurePosixPath
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 RUNNING = re.compile(r"\bRunning (unittests )?(\S+\.rs) \(")
-SECTION_END = re.compile(r"\b(Running |Doc-tests )")
+# a target's section ends at the next `Running <file>.rs (` (RUNNING, read first) or at `Doc-tests`; any other line
+# starting "Running" belongs to the section: wasm-bindgen's runner prints "Running headless tests in Chrome on ..."
+# between cargo's Running line and "running N tests" (ALICE-OS-Keystore web.yml, 2026-11-30)
+SECTION_END = re.compile(r"\bDoc-tests ")
 COUNT = re.compile(r"\brunning (\d+) tests?\b")
 RESULT = re.compile(r"\btest result: (ok|FAILED)\.")
 RERUN = re.compile(r"error: test failed, to rerun pass `--test ([^`]+)`")

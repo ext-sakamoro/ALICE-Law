@@ -95,6 +95,21 @@ class Verdict(unittest.TestCase):
         f, _ = self.verdict(package(self.root, ["a", "b"]), gh, ansi)
         self.assertEqual(f, [])
 
+    def test_a_wasm_bindgen_runner_line_inside_the_section_is_not_its_end(self):
+        log = ("     Running tests/w.rs (target/wasm32-unknown-unknown/debug/deps/w-1.wasm)\n"
+               "Running headless tests in Chrome on `http://127.0.0.1:33903/`\n"
+               "running 18 tests\n"
+               "test result: ok. 18 passed; 0 failed; 0 ignored; 0 filtered out; finished in 0.42s\n")
+        f, _ = self.verdict(package(self.root, ["w"]), LIB + log)
+        self.assertEqual(f, [])
+
+    def test_doc_tests_end_the_section_before_their_own_count(self):
+        # the target printed no count of its own: the doc-tests' count after `Doc-tests` is not the target's
+        log = ("     Running tests/a.rs (target/debug/deps/a-1)\n"
+               "   Doc-tests p\n\nrunning 3 tests\ntest result: ok. 3 passed\n")
+        f, _ = self.verdict(package(self.root, ["a"]), LIB + log)
+        self.assertIn("ran 0 tests in every run", f[0])
+
     def test_harness_false_counts_its_running_line_and_is_marked(self):
         extra = '\n[[test]]\nname = "h"\npath = "tests/h.rs"\nharness = false\n'
         meta = package(self.root, ["h"], extra)
