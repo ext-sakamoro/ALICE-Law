@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         meta = json.loads(a.metadata.read_text(encoding="utf-8"))
     else:
         out = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=a.root,
-                             capture_output=True, text=True, check=False)
+                             capture_output=True, text=True, encoding="utf-8", check=False)
         if out.returncode != 0:
             print(f"tests_ran_check: cargo metadata failed in {a.root}: {out.stderr.strip()}", file=sys.stderr)
             return 1
