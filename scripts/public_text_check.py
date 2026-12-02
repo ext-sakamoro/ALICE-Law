@@ -533,8 +533,6 @@ ALLOWED: dict[str, dict[str, int]] = {
         "k:1fc3cb55bf1c33e1313bc1738a9d4d61c156a31137e97bf8aa415126acb653c9": 2,
         "k:e9d2f1f9bf83eb4aa6c391b65acd5ed7be0808cd82d64034ba66b39c72054638": 1,
         "1a6aa0d6a24df8ac5f6ff7c0f6b30c35e552c12433f09c88e349ac63c3694c69": 4,
-        "k:241b926f01b0a9b5b84ad4acc9d3d33518ff54ee922e2c78434783de43465867": 1,
-        "k:c601734080c73d6244ccb6b78cc372337b95712585fb4235fb9d235d252ab2f7": 1,
         # the LLM providers the product lets a user bring a key for: their names in the provider settings, its UI
         # and translations, the stored settings, the provider-compatible backend and its docs, per file
         "k:826fe6e0a889df6ea67eaf22ecf1edb4cd51bc0be1754fee521dd9258bfe378c": 1,
