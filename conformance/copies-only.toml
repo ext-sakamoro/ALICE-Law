@@ -5,11 +5,31 @@
 # that has a manifest. Each entry: name, and why it holds copies without G11.
 
 [[holder]]
+name = "ALICE-API"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Audio"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
 name = "ALICE-Auth"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
+name = "ALICE-Bridge"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
 name = "ALICE-Cache"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Codec"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Compiler"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
