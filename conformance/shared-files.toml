@@ -548,6 +548,11 @@ source = { repo = "ALICE-Cloud-Gateway", rev = "fc17b74b8a7c817c030bae93fc874588
 repos = ["ALICE-Cloud-Gateway", "ALICE-Container", "ALICE-Identity", "ALICE-Kinematics", "ALICE-Legal", "ALICE-Queue", "ALICE-Settlement", "ALICE-VCS"]
 
 [[file]]
+path = "scripts/test_tests_ran_evidence.py"
+pending = { since = "2026-12-03", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "fec567bc8dc79cbbe3a42107d2d90e606a7a404a37e164b5b8544ea79f117733", owner = "ALICE-Law", planned = "cbae39356dad7541094586b06da6eb41549fbdf7", variants = { "absent" = ["ALICE-Text"], "fec567bc8dc79cbbe3a42107d2d90e606a7a404a37e164b5b8544ea79f117733" = ["ALICE-Law"] } }
+repos = ["ALICE-Law", "ALICE-Text"]
+
+[[file]]
 path = "scripts/test_tracked_binaries.py"
 sha256 = "bcfbe343474ca6f5ede64bac83b934290031f12cf6ed0bceb1fffc40221b26b1"
 source = { repo = "ALICE-Analytics", rev = "3d07df308ecc28ddb6fe9721a807d25764a48a01" }
@@ -592,6 +597,16 @@ repos = ["ALICE-Analytics", "ALICE-Cache", "ALICE-Codec", "ALICE-DetMath", "ALIC
 path = "scripts/test_workflow_tool_pins.py"
 pending = { since = "2026-11-24", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "7d2d4b3680c3a22941c0fe5635c43c3f2f047badfcda2293be6d2e4f877a9c0c", owner = "ALICE-Analytics", planned = "8830958a25815a946e3ecaa562c0451be9c6f068", variants = { "7d2d4b3680c3a22941c0fe5635c43c3f2f047badfcda2293be6d2e4f877a9c0c" = ["ALICE-Analytics", "ALICE-DB", "ALICE-DetMath", "ALICE-LOL", "ALICE-SDF", "ALICE-Zip"], "absent" = ["ALICE-Law"] } }
 repos = ["ALICE-Analytics", "ALICE-DB", "ALICE-DetMath", "ALICE-LOL", "ALICE-Law", "ALICE-SDF", "ALICE-Zip"]
+
+[[file]]
+path = "scripts/tests_ran_check.py"
+pending = { since = "2026-12-03", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7", owner = "ALICE-Law", planned = "e0efdfc874e448f25522a3d6a7494b19dddd89db", variants = { "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" = ["ALICE-Law"], "absent" = ["ALICE-Text"] } }
+repos = ["ALICE-Law", "ALICE-Text"]
+
+[[file]]
+path = "scripts/tests_ran_evidence.py"
+pending = { since = "2026-12-03", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "01001b330231bb68885184a330142ef352c828858ddc424159268ec49ee573f2", owner = "ALICE-Law", planned = "60f06ac40db5dd55e8af3e3cad30b3fd2dcb99be", variants = { "01001b330231bb68885184a330142ef352c828858ddc424159268ec49ee573f2" = ["ALICE-Law"], "absent" = ["ALICE-Text"] } }
+repos = ["ALICE-Law", "ALICE-Text"]
 
 [[file]]
 path = "scripts/tracked_binaries.py"
