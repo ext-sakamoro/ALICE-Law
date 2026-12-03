@@ -1,0 +1,38 @@
+# The deny advisories config check on a ci/ branch: its tests and the baseline's form
+#
+# Conformance (live) reads every public repository daily against the baseline (scripts/deny_unmaintained_live.py); a
+# ci/ branch is not red for another repository's deny.toml, which it cannot change. This repository has no deny.toml,
+# so here: the tests of scripts/deny_unmaintained_check.py and the baseline's form.
+
+name: Deny advisories config (ci)
+
+on:
+  # also on demand, so a run can be had at a commit whose own push did not touch the paths below
+  workflow_dispatch:
+  push:
+    branches: ["ci/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deny-unmaintained-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  deny-unmaintained:
+    name: Deny advisories config check (tests, then the baseline's form)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v5.0.0
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Test the deny advisories config check
+        run: python3 scripts/quiet_tests.py scripts/test_deny_unmaintained_check.py
+
+      - name: The baseline's form (the daily run compares against it)
+        run: python3 scripts/deny_unmaintained_live.py --lint-baseline
