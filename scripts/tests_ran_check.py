@@ -156,8 +156,9 @@ def read_runs_paired(gh: list, no_harness: frozenset[str]) -> tuple[list[Run], s
     unpairable: list[str] = []
     for (job, step, n), body in steps.items():
         events: list[Run | None] = []   # a Run per harness target's Running line, None for Doc-tests
-        blocks: list[Run] = []          # (count, ok, executed) carried on a placeholder Run
-        cur: Run | None = None
+        blocks: list[Run] = []          # the top-level blocks: (count, ok, executed) carried on a placeholder Run
+        stack: list[Run] = []           # open `running N tests` blocks; a test binary may run a child libtest
+        unbalanced = False
         for line in body:
             f = RERUN.search(line)
             if f:
@@ -175,23 +176,31 @@ def read_runs_paired(gh: list, no_harness: frozenset[str]) -> tuple[list[Run], s
                 continue
             c = COUNT.search(line)
             if c:
-                cur = Run("", count=int(c.group(1)))
-                blocks.append(cur)
+                # a block opens on `running N tests`; one that opens inside another is a child libtest the test
+                # re-executed (ALICE-Text run 46916318029: `running 1 test` inside the lib's `running 239 tests`),
+                # read in order on stdout, and only the outermost blocks pair with Running lines
+                blk = Run("", count=int(c.group(1)))
+                if not stack:
+                    blocks.append(blk)
+                stack.append(blk)
                 continue
             r = RESULT.search(line)
             if r:
-                # a block is one `test result:` line; under a runner such as wasmtime libtest prints no `running N
-                # tests` before it (ALICE-Audio run 46830146017), so the result line opens its own block and its
-                # passed + failed + ignored is the count
-                if cur is None:
-                    cur = Run("", count=result_count(line))
-                    blocks.append(cur)
-                cur.ok = r.group(1) == "ok"
-                cur.executed = sum(int(x.group(1)) for x in (PASSED.search(line), FAILED_N.search(line)) if x)
-                cur = None
+                if stack:
+                    blk = stack.pop()
+                else:
+                    # no open block: a runner such as wasmtime printed no `running N tests` (ALICE-Audio run
+                    # 46830146017); the result line is a block of its own, counted from passed + failed + ignored
+                    blk = Run("", count=result_count(line))
+                    blocks.append(blk)
+                blk.ok = r.group(1) == "ok"
+                blk.executed = sum(int(x.group(1)) for x in (PASSED.search(line), FAILED_N.search(line)) if x)
+        # a child left open is a binary that stopped mid-run inside another (its parent's result is not its own)
+        if len(stack) > 1:
+            unbalanced = True
         if not events:
             continue  # no cargo Running line: a binary run on its own (a wasm runner), not a cargo test step
-        if len(events) != len(blocks):
+        if unbalanced or len(events) != len(blocks):
             unpairable.append(f"{job} / {step} #{n}: {len(events)} Running / Doc-tests line(s) and {len(blocks)} "
                               "`running N tests` block(s) cannot be paired (run cargo test with 2>&1 in this step)")
             continue

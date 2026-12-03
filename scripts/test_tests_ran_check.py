@@ -274,6 +274,57 @@ class Verdict(unittest.TestCase):
         self.assertEqual(len(f), 1, f)
         self.assertIn("every test was ignored", f[0])
 
+    def test_a_child_libtest_inside_a_block_is_not_a_block_of_its_own(self):
+        # ALICE-Text run 46916318029: the lib's test re-executes the test binary; the child's block sits inside the
+        # lib's `running 239 tests` block, then the next target follows
+        lines = ["##[group]Run cargo test",
+                 "     Running unittests src/lib.rs (target/debug/deps/p-1)",
+                 "running 239 tests",
+                 "     Running tests/a.rs (target/debug/deps/a-1)",
+                 "running 1 test",
+                 "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 238 filtered out",
+                 "test result: ok. 239 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+                 "running 4 tests",
+                 "test result: ok. 4 passed; 0 failed; 0 ignored"]
+        f, _ = self.verdict(package(self.root, ["a"]), self.gh("t", "UNKNOWN STEP", lines))
+        self.assertEqual(f, [])
+
+    def test_a_re_executed_child_inside_a_test_target_block(self):
+        # ALICE-Token tests/bincode1_fixtures.rs: a test re-execs current_exe with an inherited stdout
+        lines = ["##[group]Run cargo test",
+                 "     Running tests/a.rs (target/debug/deps/a-1)",
+                 "running 8 tests",
+                 "running 1 test",
+                 "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out",
+                 "     Running tests/b.rs (target/debug/deps/b-1)",
+                 "test result: ok. 7 passed; 0 failed; 1 ignored",
+                 "running 2 tests",
+                 "test result: ok. 2 passed; 0 failed; 0 ignored"]
+        f, _ = self.verdict(package(self.root, ["a", "b"]), self.gh("t", "UNKNOWN STEP", lines))
+        self.assertEqual(f, [])
+
+    def test_a_failing_parent_is_not_hidden_by_its_passing_child(self):
+        # the result that closes the outer block is the parent's own: a child's ok must not stand in for it
+        lines = ["##[group]Run cargo test",
+                 "     Running tests/a.rs (target/debug/deps/a-1)",
+                 "running 8 tests",
+                 "running 1 test",
+                 "test result: ok. 1 passed; 0 failed; 0 ignored",
+                 "test result: FAILED. 7 passed; 1 failed; 0 ignored"]
+        f, _ = self.verdict(package(self.root, ["a"]), self.gh("t", "UNKNOWN STEP", lines))
+        self.assertEqual(len(f), 1, f)
+        self.assertIn("tests/a.rs: no run with tests ended in `test result: ok`", f[0])
+
+    def test_a_child_left_open_makes_the_step_unpairable(self):
+        lines = ["##[group]Run cargo test",
+                 "     Running tests/a.rs (target/debug/deps/a-1)",
+                 "running 8 tests",
+                 "running 1 test",
+                 "thread 'main' panicked at src/x.rs:1:1"]
+        # parent and child both still open at the end of the step: which result belonged to whom is unknown
+        f, _ = self.verdict(package(self.root, ["a"]), self.gh("t", "UNKNOWN STEP", lines))
+        self.assertTrue(any("cannot be paired" in x for x in f), f)
+
     def test_a_harness_false_running_line_takes_no_block_when_pairing(self):
         extra = '\n[[test]]\nname = "h"\npath = "tests/h.rs"\nharness = false\n'
         meta = package(self.root, ["h", "a"], extra)
