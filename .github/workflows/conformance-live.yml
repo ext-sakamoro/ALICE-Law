@@ -219,6 +219,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/toolchain_pin_live.py --local "${GITHUB_REPOSITORY#*/}=."
 
+  # Every public repository's deny.toml sets [advisories] unmaintained = "all" and unused-ignored-advisory = "deny"
+  # (scripts/deny_unmaintained_live.py): without the first, cargo-deny 0.22 checks unmaintained advisories only for the
+  # workspace's own crates while older versions check the whole tree; with the second, a stale ignore is cargo-deny's
+  # own error in the repository's CI. Rows per <repository>/<path>#<key> against
+  # conformance/deny-unmaintained-baseline.toml, which only goes down (a new one and a stale row are red). An
+  # unreadable repository and 0 deny.toml read are red. Daily and by hand only.
+  deny-unmaintained:
+    name: Every public deny.toml sets the advisories keys (baseline only goes down)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v5.0.0
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Test the deny advisories config check
+        run: python3 scripts/quiet_tests.py scripts/test_deny_unmaintained_check.py
+
+      - name: The public repositories' deny.toml against the baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/deny_unmaintained_live.py --local "${GITHUB_REPOSITORY#*/}=."
+
   # Every alice-* dependency comes from its repository's main branch (scripts/branch_main_live.py): each public
   # repository's tracked Cargo.toml (git with branch = "main", no rev / tag, no registry release) and Cargo.lock
   # (`?branch=main#<commit>`) at its default branch, this one at the commit under test. A file
