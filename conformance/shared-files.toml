@@ -131,7 +131,7 @@ repos = ["ALICE-LLM", "ALICE-SDF"]
 [[file]]
 path = "scripts/clippy-lib-canary/Cargo.lock"
 repos = []
-exempt = { "ALICE-LOL" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids", "ALICE-Physics" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids", "ALICE-SDF" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids" }
+exempt = { "ALICE-LOL" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids", "ALICE-Physics" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids", "ALICE-SDF" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids", "ALICE-Sync" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids" }
 
 [[file]]
 path = "scripts/clippy-lib-canary/LICENSE-Proprietary"
