@@ -30,8 +30,6 @@
 "ALICE-Container/deny.toml#unmaintained" = 1
 "ALICE-Crypto/deny.toml#unmaintained" = 1
 "ALICE-Crypto/deny.toml#unused-ignored" = 1
-"ALICE-DB/deny.toml#unmaintained" = 1
-"ALICE-DB/deny.toml#unused-ignored" = 1
 "ALICE-DetMath/deny.toml#unmaintained" = 1
 "ALICE-DetMath/deny.toml#unused-ignored" = 1
 "ALICE-Edge/deny.toml#unmaintained" = 1
