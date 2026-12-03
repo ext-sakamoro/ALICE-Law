@@ -25,6 +25,12 @@ two landings of a new copies-only holder (this table's entry, then the holder's 
   5. listed here but not at the pin's rev (or no pin yet): pending, shown with the entry's age; refused once the
      entry is older than PENDING_DAYS, so a holder that never gets its pin does not stay green
 
+A private repository's main cannot be read without credentials, so --live cannot judge it. Its entry says
+`private = true` and --live only counts it; the holder enforces the declaration itself (--repo, run in its own
+receipt): its pin says `visibility private`, and its scripts/preflight.sh runs scripts/shared_files.sh, which compares
+its copies with the table (shared_files_check --private, 0 compared fails). A pin that says `visibility private` with
+an entry that does not, or the reverse, is refused.
+
 Exit 0 when every repository read agrees, 1 on a finding, 2 when an input cannot be read or nothing was compared.
 """
 from __future__ import annotations
@@ -45,6 +51,8 @@ MANIFEST = "alice-law-conformance.toml"
 G11 = "g11"
 COPIES_ONLY = "copies-only"
 PENDING_DAYS = 7
+SHARED_CHECK = "scripts/shared_files.sh"
+PREFLIGHT = "scripts/preflight.sh"
 
 
 def declared_kind(pin_text: str) -> str:
@@ -70,15 +78,37 @@ def listed(law: Path = LAW) -> dict[str, str]:
 
 
 def parse_table(text: str) -> dict[str, str]:
+    return {name: why for name, (why, _) in parse_entries(text).items()}
+
+
+def parse_private(text: str) -> set[str]:
+    """the entries marked `private = true`"""
+    return {name for name, (_, private) in parse_entries(text).items() if private}
+
+
+def listed_private(law: Path = LAW) -> set[str]:
+    if not (law / TABLE).is_file():
+        return set()
+    return parse_private((law / TABLE).read_text(encoding="utf-8"))
+
+
+def parse_entries(text: str) -> dict[str, tuple[str, bool]]:
+    """name -> (why, private) of every entry; ValueError when an entry is malformed or repeated"""
     data = tomllib.loads(text)
-    out: dict[str, str] = {}
+    out: dict[str, tuple[str, bool]] = {}
     for e in data.get("holder", []):
         name, why = e.get("name"), e.get("why")
         if not isinstance(name, str) or not name or not isinstance(why, str) or not why.strip():
             raise ValueError(f"{TABLE}: each [[holder]] needs a name and a why (got {e!r})")
+        extra = set(e) - {"name", "why", "private"}
+        if extra:
+            raise ValueError(f"{TABLE}: {name}: unknown key(s) {', '.join(sorted(extra))}")
+        private = e.get("private", False)
+        if not isinstance(private, bool):
+            raise ValueError(f"{TABLE}: {name}: 'private' is true or false (got {private!r})")
         if name in out:
             raise ValueError(f"{TABLE}: {name} is listed twice")
-        out[name] = why
+        out[name] = (why, private)
     unknown = set(data) - {"holder"}
     if unknown:
         raise ValueError(f"{TABLE}: unknown key(s) {', '.join(sorted(unknown))}")
@@ -103,6 +133,43 @@ def problems(name: str, pin_text: str | None, has_manifest: bool, table: dict[st
     return out
 
 
+def pin_visibility(pin_text: str) -> str:
+    """'private' or 'public' (no line); ValueError for any other value or the line twice"""
+    values = [ln.split()[1] for ln in pin_text.splitlines() if len(ln.split()) == 2 and ln.split()[0] == "visibility"]
+    if not values:
+        return "public"
+    if len(values) != 1 or values[0] not in ("public", "private"):
+        raise ValueError(f"{PIN}: 'visibility' is one line, 'public' or 'private' (got {', '.join(values)})")
+    return values[0]
+
+
+def private_problems(name: str, pin_text: str, private: set[str], shared_check: bool, preflight: str | None
+                     ) -> list[str]:
+    """a private copies-only holder enforces its own declaration: its pin and its receipt (the module doc)"""
+    try:
+        vis = pin_visibility(pin_text)
+        kind = declared_kind(pin_text)
+    except ValueError as e:
+        return [f"{name}: {e}"]
+    if kind != COPIES_ONLY:
+        return []
+    out = []
+    if name in private and vis != "private":
+        out.append(f"{name}: {TABLE} marks it private but its pin does not say 'visibility private'")
+    if name not in private and vis == "private":
+        out.append(f"{name}: its pin says 'visibility private' but {TABLE} does not mark it private (--live would "
+                   "read a main it cannot see)")
+    if name in private:
+        if not shared_check:
+            out.append(f"{name}: a private copies-only holder carries {SHARED_CHECK} (nothing else compares its copies)")
+        if preflight is None or not any(ln.strip().split()[:1] == [SHARED_CHECK] or
+                                        ln.strip().startswith(f"bash {SHARED_CHECK}")
+                                        for ln in preflight.splitlines()):
+            out.append(f"{name}: its {PREFLIGHT} does not run {SHARED_CHECK}, so its receipt compares none of its "
+                       "copies")
+    return out
+
+
 def committed(repo: Path, rel: str) -> str | None:
     r = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{rel}"], capture_output=True)
     return r.stdout.decode("utf-8") if r.returncode == 0 else None
@@ -113,14 +180,19 @@ def check_repo(repo: Path, name: str, law: Path = LAW) -> tuple[int, list[str]]:
     pin = committed(repo, PIN)
     if pin is None and name not in table:
         return 2, [f"{name}: no {PIN} committed: not a holder, nothing was compared"]
-    return (1 if (found := problems(name, pin, committed(repo, MANIFEST) is not None, table)) else 0), found
+    found = problems(name, pin, committed(repo, MANIFEST) is not None, table)
+    if pin is not None and not found:
+        found = private_problems(name, pin, listed_private(law), committed(repo, SHARED_CHECK) is not None,
+                                 committed(repo, PREFLIGHT))
+    return (1 if found else 0), found
 
 
 def holders(law: Path = LAW) -> list[str]:
-    """every repository a row of the shared-file table lists, and every listed copies-only holder"""
+    """every repository a row of the shared-file table lists, and every listed copies-only holder except the private
+    ones (their main is not readable here; they enforce their own declaration)"""
     data = tomllib.loads((law / SHARED).read_text(encoding="utf-8"))
     names = {r for f in data.get("file", []) for r in f.get("repos", [])}
-    return sorted(names | set(listed(law)))
+    return sorted((names | set(listed(law))) - listed_private(law))
 
 
 def git(law: Path, *args: str) -> subprocess.CompletedProcess:
@@ -246,7 +318,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"holder_kind: {f}", file=sys.stderr)
             for p in pending:
                 print(f"holder_kind: {p}")
-            print(f"holder_kind: {n} holder(s) compared, {len(listed())} copies-only listed, "
+            print(f"holder_kind: {n} holder(s) compared, {len(listed())} copies-only listed "
+                  f"({len(listed_private())} private, not read here: each enforces its own pin and receipt), "
                   f"{len(pending)} pending pin, {len(found)} finding(s)")
             return verdict
         if not a.name:
@@ -259,7 +332,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"holder_kind: {f}", file=sys.stderr)
     if verdict == 0:
         print(f"holder_kind: {a.name}: "
-              + ("copies-only, listed, no manifest" if a.name in listed() else "G11 holder (not listed copies-only)"))
+              + (("private copies-only, listed, no manifest, its receipt runs " + SHARED_CHECK)
+                 if a.name in listed_private() else
+                 "copies-only, listed, no manifest" if a.name in listed() else "G11 holder (not listed copies-only)"))
     return verdict
 
 

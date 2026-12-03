@@ -126,6 +126,65 @@ class Repo(unittest.TestCase):
         self.assertEqual(hk.check_repo(self.repo({"README.md": "x\n"}), "ALICE-X", law_with(""))[0], 2)
 
 
+PRIV = '[[holder]]\nname = "ALICE-X"\nwhy = "private, carries one shared test guard"\nprivate = true\n'
+PRIV_PIN = COPIES + "visibility private\n"
+RUNS = "#!/usr/bin/env bash\nset -euo pipefail\npython3 scripts/test_shared_files.py\nscripts/shared_files.sh\n"
+
+
+class Private(unittest.TestCase):
+    """a private copies-only holder: --live cannot read it, so it enforces its own pin and receipt"""
+
+    def test_the_mark_reads(self):
+        self.assertEqual(hk.parse_private(PRIV + X.replace("ALICE-X", "ALICE-Y")), {"ALICE-X"})
+        self.assertEqual(hk.parse_table(PRIV), {"ALICE-X": "private, carries one shared test guard"})
+
+    def test_a_mark_that_is_not_a_bool_or_an_unknown_key_is_an_error(self):
+        with self.assertRaises(ValueError):
+            hk.parse_private(PRIV.replace("private = true", 'private = "yes"'))
+        with self.assertRaises(ValueError):
+            hk.parse_private(PRIV.replace("private = true", "privat = true"))
+
+    def test_a_private_holder_with_its_pin_and_receipt_passes(self):
+        self.assertEqual(hk.private_problems("ALICE-X", PRIV_PIN, {"ALICE-X"}, True, RUNS), [])
+
+    def test_a_private_entry_whose_pin_is_not_private_is_refused(self):
+        found = hk.private_problems("ALICE-X", COPIES, {"ALICE-X"}, True, RUNS)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("does not say 'visibility private'", found[0])
+
+    def test_a_private_pin_whose_entry_is_not_marked_is_refused(self):
+        found = hk.private_problems("ALICE-X", PRIV_PIN, set(), True, RUNS)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("does not mark it private", found[0])
+
+    def test_a_private_holder_without_the_shared_check_is_refused(self):
+        found = hk.private_problems("ALICE-X", PRIV_PIN, {"ALICE-X"}, False, RUNS)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("carries scripts/shared_files.sh", found[0])
+
+    def test_a_private_holder_whose_receipt_does_not_run_the_check_is_refused(self):
+        for preflight in (None, "#!/usr/bin/env bash\npython3 scripts/test_shared_files.py\n",
+                          "# scripts/shared_files.sh runs in CI only\n"):
+            found = hk.private_problems("ALICE-X", PRIV_PIN, {"ALICE-X"}, True, preflight)
+            self.assertEqual(len(found), 1, (preflight, found))
+            self.assertIn("compares none of its copies", found[0])
+
+    def test_a_g11_holder_is_not_this_rule_s(self):
+        self.assertEqual(hk.private_problems("ALICE-X", PIN + "visibility private\n", set(), False, None), [])
+
+    def test_live_reads_no_private_holder_and_counts_none_of_them(self):
+        law = law_with(PRIV + X.replace("ALICE-X", "ALICE-Y"), GitLaw.ROWS)
+        self.assertNotIn("ALICE-X", hk.holders(law))
+        self.assertIn("ALICE-Y", hk.holders(law))
+
+    def test_check_repo_applies_the_private_rule(self):
+        law = law_with(PRIV)
+        ok = Repo.repo(None, {hk.PIN: PRIV_PIN, hk.SHARED_CHECK: "#!/bin/sh\n", hk.PREFLIGHT: RUNS})
+        self.assertEqual(hk.check_repo(ok, "ALICE-X", law), (0, []))
+        bad = Repo.repo(None, {hk.PIN: PRIV_PIN, hk.SHARED_CHECK: "#!/bin/sh\n", hk.PREFLIGHT: "true\n"})
+        self.assertEqual(hk.check_repo(bad, "ALICE-X", law)[0], 1)
+
+
 DAY = 86400
 T0 = 1_700_000_000
 X = '[[holder]]\nname = "ALICE-X"\nwhy = "public text only"\n'
