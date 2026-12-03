@@ -8,8 +8,9 @@ self-check, the table or a shared test file is seen on Linux, macOS and Windows 
 The bump writes what a holder's bump commit writes:
   - .github/shared-files-pin: rev (this checkout's HEAD), table-sha256, checker-sha256; name and visibility kept
   - .github/g11-table-pin (where the holder has one): rev and the checker-sha256 of scripts/g11_table_check.py
-  - alice-law-conformance.toml: every `ALICE-Law <hex>` naming the old pin (any prefix length of it) names the new
-    revision with the same number of digits
+  - alice-law-conformance.toml: every `ALICE-Law <hex>` or `revision (<hex>)` naming the old pin (any prefix
+    length of it) names the new revision with the same number of digits: the two forms
+    scripts/conformance_roster_check.py reads as a claim about a pin
   - every shared copy the holder carries (a row listing it, a public holder; a table path present in its tree, a
     private one) set to the row's target bytes: a planned row's bytes from conformance/planned/<blob>, a uniform
     row's from the holder's own copy when it has them, else from the source repository at the row's revision
@@ -103,20 +104,24 @@ def write_g11_pin(holder: Path, rev: str, checker_sha: str) -> bool:
 
 OTHER_PIN_RE = re.compile(r"\.github/([a-z0-9-]+-pin)\b")
 BUMPED_PINS = {"shared-files-pin", "g11-table-pin"}
+PIN_CLAIM_RE = re.compile(r"(\bALICE-Law )([0-9a-f]{7,40})(?![0-9a-f])|(\brevision \()([0-9a-f]{7,40})\)")
 
 
 def rename_rev(text: str, old: str, new: str) -> tuple[str, int]:
-    """every `ALICE-Law <hex>` whose hex is a prefix (7 digits or more) of `old`, renamed to `new` with as many
-    digits; the longest match is taken, so an 8-digit form is never left with a stray digit; a line that names
-    another pin (`.github/public-text-pin` ...) is left alone: that pin keeps its revision, which may equal the old one"""
+    """every `ALICE-Law <hex>` or `revision (<hex>)` whose hex is a prefix (7 digits or more) of `old`, renamed to
+    `new` with as many digits (the forms scripts/conformance_roster_check.py PIN_CLAIM_RE reads as a pin claim); the
+    longest match is taken, so an 8-digit form is never left with a stray digit; a line that names another pin
+    (`.github/public-text-pin` ...) is left alone: that pin keeps its revision, which may equal the old one"""
     n = 0
 
     def sub(m: re.Match) -> str:
         nonlocal n
-        h = m.group(1)
+        h = m.group(2) or m.group(4)
         if len(h) >= 7 and old.startswith(h):
             n += 1
-            return f"ALICE-Law {new[:len(h)]}"
+            if m.group(1):
+                return f"{m.group(1)}{new[:len(h)]}"
+            return f"{m.group(3)}{new[:len(h)]})"
         return m.group(0)
     lines = text.splitlines(keepends=True)
     out = []
@@ -124,7 +129,7 @@ def rename_rev(text: str, old: str, new: str) -> tuple[str, int]:
         if set(OTHER_PIN_RE.findall(line)) - BUMPED_PINS:
             out.append(line)
         else:
-            out.append(re.sub(r"ALICE-Law ([0-9a-f]{7,40})(?![0-9a-f])", sub, line))
+            out.append(PIN_CLAIM_RE.sub(sub, line))
     return "".join(out), n
 
 
