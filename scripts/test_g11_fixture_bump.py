@@ -62,6 +62,29 @@ class RenameRev(unittest.TestCase):
                               f"b: .github/shared-files-pin (ALICE-Law 1111111)\nc: ALICE-Law 1111111\n")
         self.assertEqual(n, 2)
 
+    def test_the_parenthesized_revision_form_is_renamed_too(self):
+        # the second form conformance_roster_check reads as a pin claim (2026-12-03 ALICE-Sync
+        # alice-law-conformance.toml:157: "at the .github/shared-files-pin revision (101363ed)" was left behind)
+        new = "1" * 40
+        text = (f"a: shared_files.sh compares at the .github/shared-files-pin revision ({OLD[:8]}): ok\n"
+                f"b: revision ({OLD[:7]}) and ALICE-Law {OLD[:7]}\n")
+        out, n = fb.rename_rev(text, OLD, new)
+        self.assertEqual(out, "a: shared_files.sh compares at the .github/shared-files-pin revision (11111111): ok\n"
+                              "b: revision (1111111) and ALICE-Law 1111111\n")
+        self.assertEqual(n, 3)
+
+    def test_a_parenthesized_hex_that_is_not_a_revision_claim_is_left_alone(self):
+        # `(hex)` without `revision ` before it is not a pin claim (ALICE-LOL cites a det-math commit that way)
+        text = f"alice-det-math 0.5.2 ({OLD[:8]}) and revision {OLD[:8]} and revision ({OLD[:6]})"
+        self.assertEqual(fb.rename_rev(text, OLD, "1" * 40), (text, 0))
+
+    def test_the_claim_forms_match_the_roster_check(self):
+        # the bump renames exactly what the roster check reads as a claim: both forms, the same hex lengths
+        import conformance_roster_check as rc
+        for form in (f"ALICE-Law {OLD[:9]}", f"revision ({OLD[:9]})"):
+            self.assertEqual([m for m in rc.PIN_CLAIM_RE.findall(form) if any(m)] != [], True, form)
+            self.assertEqual(fb.rename_rev(form, OLD, "1" * 40)[1], 1, form)
+
     def test_another_revision_and_a_short_prefix_are_left_alone(self):
         text = f"ALICE-Law 0e8c14e and ALICE-Law {OLD[:6]}"
         self.assertEqual(fb.rename_rev(text, OLD, "1" * 40), (text, 0))
