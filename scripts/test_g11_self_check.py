@@ -233,6 +233,40 @@ class SelfCheck(Fixture):
         self.assertRegex(out, r"(?m)^  +FAILED \(failures=9, errors=1\)")
         # the file's lines (8 case headers, 4 exception lines, its last 6) are more than 12: none is cut by the report
 
+    def test_a_shared_test_s_git_reads_no_machine_configuration(self):
+        # the machine's global config sets core.hooksPath to a hook that leaves a marker; the probe commits in a fixture
+        # repository without -c user.name and fails when the hook ran or the identity is not the test one. Run directly
+        # with the machine config first: there the hook must run, so the isolated run below compares something
+        tmp = Path(tempfile.mkdtemp(prefix="g11-machine-git-"))
+        hooks = tmp / "hooks"
+        hooks.mkdir()
+        (hooks / "post-commit").write_text(f"#!/bin/sh\ntouch '{tmp / 'hook-ran'}'\n", encoding="utf-8")
+        (hooks / "post-commit").chmod(0o755)
+        cfg = tmp / "machine.gitconfig"
+        cfg.write_text(f"[core]\n\thooksPath = {hooks}\n[user]\n\tname = machine\n\temail = m@invalid\n",
+                       encoding="utf-8")
+        probe = ("import os, subprocess, sys, tempfile\n"
+                 "r = tempfile.mkdtemp()\n"
+                 "subprocess.run(['git', 'init', '-q', r], check=True)\n"
+                 "subprocess.run(['git', '-C', r, 'commit', '-q', '--allow-empty', '-m', 'x'], check=True)\n"
+                 "a = subprocess.run(['git', '-C', r, 'log', '-1', '--format=%an'], capture_output=True, text=True)"
+                 ".stdout.strip()\n"
+                 f"ran = os.path.exists({str(tmp / 'hook-ran')!r})\n"
+                 "print('author', a, 'hook', ran)\n"
+                 "sys.exit(1 if ran or a != 'suite' else 0)\n")
+        machine = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        machine.update(GIT_CONFIG_GLOBAL=str(cfg), GIT_CONFIG_NOSYSTEM="1")
+        direct = subprocess.run([sys.executable, "-c", probe], env=machine, capture_output=True, text=True,
+                                encoding="utf-8")
+        self.assertIn("author machine hook True", direct.stdout, direct.stderr)
+        (tmp / "hook-ran").unlink()
+        self.shared_test(probe)
+        self.commit_crate()
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(cfg)}):
+            code, lines = sc.run_shared_tests(self.crate, self.law, ["scripts/test_shared_probe.py"])
+        self.assertEqual(code, 0, lines)
+        self.assertFalse((tmp / "hook-ran").exists(), lines)
+
     def test_a_shared_test_that_does_not_finish_is_a_finding(self):
         self.shared_test("import time\ntime.sleep(30)\n")
         self.commit_crate()

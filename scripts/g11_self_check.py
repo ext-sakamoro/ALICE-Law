@@ -72,6 +72,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import git_test_env  # noqa: E402
 import holder_kind  # noqa: E402
 
 LAW = Path(__file__).resolve().parent.parent
@@ -626,7 +627,9 @@ def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHA
     low = below_minimum(law, pin.stdout.strip(), tests) if pin.returncode == 0 else ["ALICE-Law: git rev-parse HEAD failed"]
     if low:  # a pin below a held test's minimum fails that test for a known reason: say it, do not run it
         return 2, [f"pin below a shared test's minimum: {ln}" for ln in low]
-    env = dict(os.environ)
+    # no machine git configuration and a fixed identity for the clones and the tests (scripts/git_test_env.py: a
+    # machine core.hooksPath ran its hooks on every fixture git run of every shared test)
+    env = git_test_env.isolated(dict(os.environ))
     n = int(env.get("GIT_CONFIG_COUNT", "0") or "0")
     env[f"GIT_CONFIG_KEY_{n}"] = f"url.{law.resolve().as_uri()}.insteadOf"
     env[f"GIT_CONFIG_VALUE_{n}"] = LAW_URL
@@ -639,7 +642,7 @@ def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHA
         clone = Path(tmp) / "clone"
         for cmd in (["git", "clone", "-q", "--no-checkout", "--shared", str(repo), str(clone)],
                     ["git", "-C", str(clone), "checkout", "-q", "--detach", head.stdout.strip()]):
-            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
             if r.returncode != 0:
                 return 2, [f"{' '.join(cmd[:4])} failed ({r.stderr.strip()[:200]})"]
         here = this_platform() if platform is None else platform
@@ -672,7 +675,7 @@ def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHA
             more = Path(tmp) / f"clone-{i}"
             for cmd in (["git", "clone", "-q", "--no-checkout", "--shared", str(repo), str(more)],
                         ["git", "-C", str(more), "checkout", "-q", "--detach", head.stdout.strip()]):
-                r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
                 if r.returncode != 0:
                     return 2, [f"{' '.join(cmd[:4])} failed ({r.stderr.strip()[:200]})"]
             clones.append(more)
