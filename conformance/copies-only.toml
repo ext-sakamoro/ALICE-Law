@@ -119,3 +119,31 @@ why = "holds only the shared copies conformance/shared-files.toml lists for it; 
 [[holder]]
 name = "ALICE-Streaming-Protocol"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-TRT"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Text"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-VCS"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-View"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-Voice"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-WebSocket"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-gRPC"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
