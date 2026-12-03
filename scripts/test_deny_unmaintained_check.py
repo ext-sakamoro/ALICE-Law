@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Tests of scripts/deny_unmaintained_check.py and the baseline of scripts/deny_unmaintained_live.py."""
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import deny_unmaintained_check as t  # noqa: E402
+
+BOTH = '[advisories]\nversion = 2\nunmaintained = "all"\nunused-ignored-advisory = "deny"\nignore = ["RUSTSEC-2024-0436"]\n'
+
+
+def suffixes(text: str) -> list[str]:
+    return [s for s, _ in t.findings("deny.toml", text)]
+
+
+class Findings(unittest.TestCase):
+    def test_both_keys_set_is_clean(self):
+        self.assertEqual(t.findings("deny.toml", BOTH), [])
+
+    def test_unmaintained_absent_is_a_finding(self):
+        text = BOTH.replace('unmaintained = "all"\n', "")
+        self.assertEqual(suffixes(text), ["unmaintained"])
+        self.assertIn("unmaintained is absent", t.findings("deny.toml", text)[0][1])
+
+    def test_unmaintained_workspace_is_a_finding(self):
+        text = BOTH.replace('unmaintained = "all"', 'unmaintained = "workspace"')
+        self.assertEqual(suffixes(text), ["unmaintained"])
+        self.assertIn("'workspace'", t.findings("deny.toml", text)[0][1])
+
+    def test_unused_ignored_warn_is_a_finding(self):
+        text = BOTH.replace('unused-ignored-advisory = "deny"', 'unused-ignored-advisory = "warn"')
+        self.assertEqual(suffixes(text), ["unused-ignored"])
+
+    def test_a_file_without_advisories_has_both_findings(self):
+        self.assertEqual(suffixes('[licenses]\nallow = ["MIT"]\n'), ["unmaintained", "unused-ignored"])
+
+    def test_the_keys_outside_advisories_do_not_count(self):
+        text = 'unmaintained = "all"\nunused-ignored-advisory = "deny"\n[advisories]\nversion = 2\n'
+        self.assertEqual(suffixes(text), ["unmaintained", "unused-ignored"])
+
+    def test_a_file_that_does_not_parse_is_a_finding(self):
+        self.assertEqual(suffixes("[advisories\n"), ["parse"])
+
+    def test_deny_toml_paths(self):
+        self.assertTrue(t.is_deny_toml("deny.toml"))
+        self.assertTrue(t.is_deny_toml("fuzz/deny.toml"))
+        self.assertFalse(t.is_deny_toml("not-deny.toml"))
+        self.assertFalse(t.is_deny_toml("deny.toml.bak"))
+
+
+class Repo(unittest.TestCase):
+    def run_cli(self, files: dict[str, str]) -> subprocess.CompletedProcess:
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            for name, text in files.items():
+                p = Path(d) / name
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(text, encoding="utf-8")
+            (Path(d) / "README.md").write_text("x\n", encoding="utf-8")
+            subprocess.run(["git", "-C", d, "add", "-A"], check=True)
+            return subprocess.run([sys.executable, str(Path(t.__file__)), "--repo", d],
+                                  capture_output=True, text=True, encoding="utf-8")
+
+    def test_no_deny_toml_read_is_exit_2(self):
+        r = self.run_cli({})
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("0 deny.toml read", r.stdout)
+
+    def test_a_finding_is_exit_1_and_names_the_row(self):
+        r = self.run_cli({"deny.toml": BOTH, "fuzz/deny.toml": "[advisories]\nversion = 2\n"})
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("found: fuzz/deny.toml#unmaintained:", r.stdout)
+        self.assertIn("found: fuzz/deny.toml#unused-ignored:", r.stdout)
+        self.assertIn("2 deny.toml read, 2 finding(s)", r.stdout)
+
+    def test_clean_files_are_exit_0(self):
+        r = self.run_cli({"deny.toml": BOTH})
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_an_untracked_deny_toml_is_not_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            (Path(d) / "deny.toml").write_text("[advisories]\n", encoding="utf-8")
+            found, n = t.check_repo(Path(d))
+            self.assertEqual((found, n), ([], 0))
+
+
+class Baseline(unittest.TestCase):
+    """the live run's ratchet: rows <repository>/<path>#<key> may only go away, and a fixed one must be written"""
+
+    def setUp(self):
+        import deny_unmaintained_live as live
+        self.live = live
+
+    def test_equal_rows_pass(self):
+        rows = {"A/deny.toml#unmaintained"}
+        self.assertEqual(self.live.compare(rows, set(rows)), [])
+
+    def test_a_new_finding_is_found(self):
+        out = self.live.compare({"A/deny.toml#unmaintained", "B/fuzz/deny.toml#unused-ignored"},
+                                {"A/deny.toml#unmaintained"})
+        self.assertEqual([x.split(":")[0] for x in out], ["found"])
+
+    def test_a_fixed_row_is_stale(self):
+        out = self.live.compare(set(), {"A/deny.toml#unmaintained"})
+        self.assertEqual([x.split(":")[0] for x in out], ["stale"])
+
+    def test_write_then_load_round_trips(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "b.toml"
+            rows = {"A/deny.toml#unmaintained", "B/fuzz/deny.toml#unused-ignored"}
+            self.live.write_baseline(p, rows)
+            self.assertEqual(self.live.load_baseline(p), rows)
+            self.assertEqual(self.live.lint_baseline(p), [])
+
+    def test_the_committed_baseline_is_well_formed(self):
+        rows = self.live.load_baseline(self.live.BASELINE)
+        self.assertTrue(rows)
+        self.assertEqual(self.live.lint_baseline(self.live.BASELINE), [])
+
+    def test_a_malformed_row_is_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "b.toml"
+            p.write_text('[files]\n"A/deny.toml#unmaintained" = 2\n"A/deny.toml" = 1\n"A/x.toml#unmaintained" = 1\n',
+                         encoding="utf-8")
+            self.assertEqual(len(self.live.lint_baseline(p)), 3)
+
+    def test_an_empty_baseline_is_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "b.toml"
+            p.write_text("[files]\n", encoding="utf-8")
+            self.assertEqual(len(self.live.lint_baseline(p)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
