@@ -204,7 +204,22 @@ class SelfCheck(Fixture):
         self.commit_crate()
         code, lines = sc.run_shared_tests(self.crate, self.law, ["scripts/test_shared_probe.py"], timeout=1)
         self.assertEqual(code, 1, lines)
-        self.assertIn("scripts/test_shared_probe.py: did not finish in 1 s", lines)
+        self.assertIn("scripts/test_shared_probe.py: timed out: did not finish in 1 s (not a test failure; it "
+                      "printed nothing)", lines)
+        # a timeout is named as a timeout, not counted as a failed test
+        self.assertEqual(lines[-1], "1 of 1 timed out after 1 s: scripts/test_shared_probe.py")
+
+    def test_a_timed_out_test_shows_the_tail_of_what_it_printed(self):
+        # where the test was when the bound cut it off (2026-12-03: test_id_move_check.py hit 1200 s and the
+        # report said only "did not finish", so nobody could tell which case was slow)
+        self.shared_test("import sys, time\nfor i in range(9):\n    print(f'case {i}', flush=True)\n"
+                         "time.sleep(30)\n")
+        self.commit_crate()
+        code, lines = sc.run_shared_tests(self.crate, self.law, ["scripts/test_shared_probe.py"], timeout=3)
+        self.assertEqual(code, 1, lines)
+        i = lines.index("scripts/test_shared_probe.py: timed out: did not finish in 3 s (not a test failure; "
+                        "its last output follows)")
+        self.assertEqual(lines[i + 1:i + 7], [f"  case {k}" for k in range(3, 9)])
 
     def test_the_non_pass_check_reads_law_s_baseline_for_a_public_crate(self):
         code, out, calls = self.run_check()
@@ -1183,6 +1198,18 @@ class SideBySide(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.seen.iterdir()), [Path(f).stem for f in self.files])
         self.assertEqual([ln for ln in lines if ln.endswith(": exit 1")], ["scripts/test_s1.py: exit 1", "scripts/test_s3.py: exit 1"])
         self.assertEqual(lines[-1], "2 of 5 shared test file(s) failed: scripts/test_s1.py, scripts/test_s3.py")
+
+    def test_a_failure_and_a_timeout_are_counted_apart(self):
+        # a test that hangs is a timeout, not a failed test: the summary names both kinds apart
+        (self.crate / "scripts/test_s4.py").write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.crate), "commit", "-q", "-am", "hang"], check=True, env=ENV)
+        with mock.patch.object(sc, "complete_partial_law", lambda law: (True, None)), \
+                mock.patch.object(sc, "below_minimum", lambda law, rev, tests: []), \
+                mock.patch.object(sc, "shared_test_lanes", lambda: 3):
+            code, lines = sc.run_shared_tests(self.crate, self.law, self.files, timeout=5)
+        self.assertEqual(code, 1, lines)
+        self.assertEqual(lines[-1], "2 of 5 shared test file(s) failed: scripts/test_s1.py, scripts/test_s3.py; "
+                                    "1 of 5 timed out after 5 s: scripts/test_s4.py")
 
     def test_the_lanes_run_in_clones_of_their_own(self):
         self.run_them(3)
