@@ -89,24 +89,66 @@ class Repo(unittest.TestCase):
 
 
 class Baseline(unittest.TestCase):
-    """the live run's ratchet: rows <repository>/<path>#<key> may only go away, and a fixed one must be written"""
+    """the live run's ratchet: rows <repository>/<path>#<key> may only go away; a resolved row is a prune line for
+    7 days after its deny.toml changed and red after that"""
 
     def setUp(self):
         import deny_unmaintained_live as live
         self.live = live
 
+    NOW = 1_800_000_000.0
+    DAY = 86400.0
+
     def test_equal_rows_pass(self):
         rows = {"A/deny.toml#unmaintained"}
-        self.assertEqual(self.live.compare(rows, set(rows)), [])
+        self.assertEqual(self.live.compare(rows, set(rows), {}, self.NOW), ([], []))
 
-    def test_a_new_finding_is_found(self):
-        out = self.live.compare({"A/deny.toml#unmaintained", "B/fuzz/deny.toml#unused-ignored"},
-                                {"A/deny.toml#unmaintained"})
-        self.assertEqual([x.split(":")[0] for x in out], ["found"])
+    def test_a_new_finding_is_red(self):
+        red, prune = self.live.compare({"A/deny.toml#unmaintained", "B/fuzz/deny.toml#unused-ignored"},
+                                       {"A/deny.toml#unmaintained"}, {}, self.NOW)
+        self.assertEqual(([x.split(":")[0] for x in red], prune), (["found"], []))
 
-    def test_a_fixed_row_is_stale(self):
-        out = self.live.compare(set(), {"A/deny.toml#unmaintained"})
-        self.assertEqual([x.split(":")[0] for x in out], ["stale"])
+    def test_a_resolved_row_is_a_prune_line_through_day_7(self):
+        for days in (0.0, 3.0, 7.0):
+            red, prune = self.live.compare(set(), {"A/fuzz/deny.toml#unmaintained"},
+                                           {"A/fuzz/deny.toml": self.NOW - days * self.DAY}, self.NOW)
+            self.assertEqual((red, [x.split(":")[0] for x in prune]), ([], ["prune"]), days)
+
+    def test_a_resolved_row_is_red_from_day_8(self):
+        red, prune = self.live.compare(set(), {"A/deny.toml#unused-ignored"},
+                                       {"A/deny.toml": self.NOW - 8 * self.DAY}, self.NOW)
+        self.assertEqual(([x.split(":")[0] for x in red], prune), (["stale"], []))
+
+    def test_a_resolved_row_of_unknown_age_is_red(self):
+        red, prune = self.live.compare(set(), {"A/deny.toml#unmaintained"}, {"A/deny.toml": None}, self.NOW)
+        self.assertEqual(([x.split(":")[0] for x in red], prune), (["stale"], []))
+        red, _ = self.live.compare(set(), {"A/deny.toml#unmaintained"}, {}, self.NOW)
+        self.assertEqual([x.split(":")[0] for x in red], ["stale"])
+
+    def test_a_new_finding_stays_red_beside_prune_lines(self):
+        red, prune = self.live.compare({"B/deny.toml#unmaintained"}, {"A/deny.toml#unmaintained"},
+                                       {"A/deny.toml": self.NOW - self.DAY}, self.NOW)
+        self.assertEqual(([x.split(":")[0] for x in red], [x.split(":")[0] for x in prune]), (["found"], ["prune"]))
+
+    def test_last_change_is_unknown_on_a_shallow_boundary(self):
+        # a depth-1 clone holds every file in its one (boundary) commit: that says nothing about when deny.toml changed
+        with tempfile.TemporaryDirectory() as d:
+            src, g = Path(d) / "src", Path(d) / "g"
+            env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+                   "GIT_COMMITTER_EMAIL": "t@t", "PATH": __import__("os").environ["PATH"]}
+            run = lambda *a, **k: subprocess.run(a, check=True, capture_output=True, env=env, **k)
+            run("git", "init", "-q", "-b", "main", str(src))
+            (src / "deny.toml").write_text("[advisories]\n", encoding="utf-8")
+            run("git", "-C", str(src), "add", "-A")
+            run("git", "-C", str(src), "commit", "-q", "-m", "a")
+            (src / "other.txt").write_text("x\n", encoding="utf-8")
+            run("git", "-C", str(src), "add", "-A")
+            run("git", "-C", str(src), "commit", "-q", "-m", "b")
+            run("git", "init", "-q", str(g))
+            run("git", "-C", str(g), "fetch", "-q", "--depth", "1", f"file://{src}", "+refs/heads/main:refs/remotes/origin/main")
+            self.assertIsNone(self.live.last_change(g, "deny.toml"))
+            run("git", "-C", str(g), "fetch", "-q", "--unshallow", f"file://{src}", "+refs/heads/main:refs/remotes/origin/main")
+            self.assertIsNotNone(self.live.last_change(g, "deny.toml"))
 
     def test_write_then_load_round_trips(self):
         with tempfile.TemporaryDirectory() as d:
