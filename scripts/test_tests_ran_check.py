@@ -140,6 +140,41 @@ class Verdict(unittest.TestCase):
         self.assertEqual(f, [])
         self.assertTrue(any("tests/i.rs: tracked" in n for n in notes), notes)
 
+    def wiring(self, rows: list[str]) -> None:
+        (self.root / "docs").mkdir(exist_ok=True)
+        body = ("| key | what is not wired | closes when |\n|---|---|---|\n"
+                + "".join(f"| `{k}` | x | y |\n" for k in rows))
+        (self.root / "docs" / "wiring-debt.md").write_text(body, encoding="utf-8")
+
+    def test_a_src_gap_key_that_is_a_wiring_debt_row_is_tracked(self):
+        # ALICE-LOL tests/legal_records_oracle.rs: `src gap: legal-records: …`, key row in docs/wiring-debt.md
+        meta = self.ignored_target(['#[ignore = "src gap: legal-records: not compiled yet"]'] * 2, None)
+        self.wiring(["legal-records"])
+        f, notes = self.verdict(meta, LIB + self.all_ignored(2))
+        self.assertEqual(f, [])
+        self.assertTrue(any("tests/i.rs: tracked" in n for n in notes), notes)
+
+    def test_both_ledger_lookups_missing_is_red(self):
+        cases = {
+            # a src gap whose key is not a row (and the test is not in oracle-status)
+            "src gap key not a row": (['#[ignore = "src gap: legal-records: x"]'] * 2, ["other-key"]),
+            # a known defect is tied to oracle-status only: a wiring-debt row of the same word does not track it
+            "known defect only in wiring-debt": (['#[ignore = "known defect: legal-records: x"]'] * 2,
+                                                 ["legal-records"]),
+            # a src gap with no key (prose) and no oracle-status listing
+            # a src gap with no `<key>:` (no second colon): the whole reason is not a key, even if it reads like one
+            "src gap without a key": (['#[ignore = "src gap: legal-records"]'] * 2, ["legal-records"]),
+        }
+        for label, (attrs, rows) in cases.items():
+            with self.subTest(label):
+                for d in ("tests", "docs"):
+                    shutil.rmtree(self.root / d, ignore_errors=True)
+                meta = self.ignored_target(attrs, None)
+                self.wiring(rows)
+                f, _ = self.verdict(meta, LIB + self.all_ignored(2))
+                self.assertEqual(len(f), 1, f)
+                self.assertIn("every test was ignored", f[0])
+
     def test_any_other_all_ignored_target_is_red(self):
         led = "- `t0` (i.rs) — known defect: X-1\n- `t1` (i.rs) — known defect: X-2\n"
         cases = {
@@ -221,6 +256,24 @@ class Verdict(unittest.TestCase):
         f, _ = self.verdict(package(self.root, ["a", "b"]), log)
         self.assertEqual(f, [])
 
+    def test_a_runner_that_prints_no_running_line_is_a_block_by_its_result_line(self):
+        # ALICE-Audio run 46830146017, CARGO_TARGET_WASM32_WASIP1_RUNNER=wasmtime: no `running 1 test` line
+        lines = ["##[group]Run cargo test --target wasm32-wasip1 --test a",
+                 "     Running tests/a.rs (target/wasm32-wasip1/debug/deps/a-1.wasm)",
+                 "test every_output_matches_its_pin_on_this_target ... pins compared: 43",
+                 "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s"]
+        # (the log must be mostly GitHub lines to take the paired reading: no plain LIB lines here)
+        f, _ = self.verdict(package(self.root, ["a"]), self.gh("x", "UNKNOWN STEP", lines))
+        self.assertEqual(f, [])
+        plain = "\n".join(lines[1:]) + "\n"
+        f, _ = self.verdict(package(self.root, ["a"]), LIB + plain)
+        self.assertEqual(f, [])
+        # all ignored under such a runner: counted from the result line, then judged by the all-ignored rule
+        ign = lines[:3] + ["test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured"]
+        f, _ = self.verdict(package(self.root, ["a"]), self.gh("x", "UNKNOWN STEP", ign))
+        self.assertEqual(len(f), 1, f)
+        self.assertIn("every test was ignored", f[0])
+
     def test_a_harness_false_running_line_takes_no_block_when_pairing(self):
         extra = '\n[[test]]\nname = "h"\npath = "tests/h.rs"\nharness = false\n'
         meta = package(self.root, ["h", "a"], extra)
@@ -242,7 +295,8 @@ class Verdict(unittest.TestCase):
                     "     Running tests/a.rs (target/debug/deps/a-1)\nrunning 2 tests\n"
                     "thread 'main' panicked\nerror: test failed, to rerun pass `--test a`\n"):
             with self.subTest(gh=log.startswith("test\t")):
-                f, _ = self.verdict(package(self.root, ["a"]), LIB + log)
+                # a GitHub log alone (plain LIB lines in front would outnumber it and take the positional reading)
+                f, _ = self.verdict(package(self.root, ["a"]), log if log.startswith("test\t") else LIB + log)
                 self.assertEqual(len(f), 1, f)
                 self.assertIn("tests/a.rs: no run with tests ended in `test result: ok`", f[0])
 

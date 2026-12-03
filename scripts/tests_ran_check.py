@@ -51,10 +51,12 @@ COUNT = re.compile(r"\brunning (\d+) tests?\b")
 RESULT = re.compile(r"\btest result: (ok|FAILED)\.")
 PASSED = re.compile(r"\b(\d+) passed\b")
 FAILED_N = re.compile(r"\b(\d+) failed\b")
+IGNORED_N = re.compile(r"\b(\d+) ignored\b")
 IGNORE_ATTR = re.compile(r"#\[ignore\b(?:\s*=\s*\"([^\"]*)\")?")
 FN = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
 TRACKED_REASON = ("known defect:", "src gap:")
 LEDGER = "docs/oracle-status.md"
+WIRING_DEBT = "docs/wiring-debt.md"  # the ledger of "src gap: <key>: …" ignores: a `| `<key>` | … |` row
 # a GitHub log line: `<job>\t<step>\t<timestamp> <text>`; its stdout and stderr come through separate pipes, so a
 # target's `Running` line (cargo, stderr) can land anywhere relative to its `running N tests` block (the test binary,
 # stdout): ALICE-Bridge run 46831864922 shows `Running tests/integration_tests.rs` inside the lib's 256-test output
@@ -177,7 +179,13 @@ def read_runs_paired(gh: list, no_harness: frozenset[str]) -> tuple[list[Run], s
                 blocks.append(cur)
                 continue
             r = RESULT.search(line)
-            if r and cur is not None:
+            if r:
+                # a block is one `test result:` line; under a runner such as wasmtime libtest prints no `running N
+                # tests` before it (ALICE-Audio run 46830146017), so the result line opens its own block and its
+                # passed + failed + ignored is the count
+                if cur is None:
+                    cur = Run("", count=result_count(line))
+                    blocks.append(cur)
                 cur.ok = r.group(1) == "ok"
                 cur.executed = sum(int(x.group(1)) for x in (PASSED.search(line), FAILED_N.search(line)) if x)
                 cur = None
@@ -192,6 +200,11 @@ def read_runs_paired(gh: list, no_harness: frozenset[str]) -> tuple[list[Run], s
                 e.count, e.ok, e.executed = b.count, b.ok, b.executed
                 runs.append(e)
     return runs, failed, unpairable
+
+
+def result_count(line: str) -> int:
+    """passed + failed + ignored of a `test result:` line: the count when no `running N tests` line was printed"""
+    return sum(int(m.group(1)) for m in (PASSED.search(line), FAILED_N.search(line), IGNORED_N.search(line)) if m)
 
 
 def read_runs_positional(lines: list[str]) -> tuple[list[Run], set[str]]:
@@ -217,6 +230,8 @@ def read_runs_positional(lines: list[str]) -> tuple[list[Run], set[str]]:
             cur.count = int(c.group(1))
         r = RESULT.search(line)
         if r:
+            if cur.count is None:
+                cur.count = result_count(line)  # no `running N tests` line (a runner such as wasmtime)
             cur.ok = r.group(1) == "ok"
             cur.executed = sum(int(m.group(1)) for m in (PASSED.search(line), FAILED_N.search(line)) if m)
     return runs, failed
@@ -262,9 +277,17 @@ def check(targets: list[Target], logs: list[str]) -> tuple[list[str], list[str]]
     return findings, notes
 
 
+def wiring_key_listed(reason: str, wiring: str) -> bool:
+    """`src gap: <key>: <why>` and a `| `<key>` | … |` row in the wiring-debt ledger"""
+    rest = reason[len("src gap:"):].strip()
+    key = rest.split(":", 1)[0].strip() if ":" in rest else ""
+    return bool(key) and re.search(r"^\|\s*`" + re.escape(key) + r"`\s*\|", wiring, re.M) is not None
+
+
 def untracked_ignores(t: Target) -> str | None:
     """None when every #[ignore] of the target's file carries a tracked reason ("known defect: …" / "src gap: …")
-    and its test is listed in the oracle ledger; else why not"""
+    and is in its ledger: the test listed in docs/oracle-status.md, or for "src gap: <key>: …" the key a row of
+    docs/wiring-debt.md; else why not"""
     try:
         src = t.src.read_text(encoding="utf-8") if t.src else None
     except OSError:
@@ -275,6 +298,10 @@ def untracked_ignores(t: Target) -> str | None:
         ledger = t.ledger.read_text(encoding="utf-8") if t.ledger else ""
     except OSError:
         ledger = ""
+    try:
+        wiring = (t.ledger.parent / Path(WIRING_DEBT).name).read_text(encoding="utf-8") if t.ledger else ""
+    except OSError:
+        wiring = ""
     lines = src.splitlines()
     seen = 0
     for i, line in enumerate(lines):
@@ -286,8 +313,12 @@ def untracked_ignores(t: Target) -> str | None:
         if reason is None or not reason.startswith(TRACKED_REASON):
             return f"an #[ignore] without a tracked reason at line {i + 1}"
         fn = next((f.group(1) for f in (FN.search(x) for x in lines[i + 1:i + 8]) if f), None)
-        if fn is None or f"`{fn}` ({t.src.name})" not in ledger:
-            return f"`{fn}` is not in {LEDGER}"
+        if fn is not None and f"`{fn}` ({t.src.name})" in ledger:
+            continue  # listed in the oracle ledger (known defect or src gap)
+        if reason.startswith("src gap:") and wiring_key_listed(reason, wiring):
+            continue  # a src gap whose key is a row of the wiring-debt ledger
+        return f"`{fn}` is not in {LEDGER}" + (f" and its src gap key is not a row of {WIRING_DEBT}"
+                                               if reason.startswith("src gap:") else "")
     if not seen:
         return "no #[ignore] reason found in its file"
     return None
