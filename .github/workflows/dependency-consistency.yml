@@ -115,8 +115,10 @@ jobs:
           python3 scripts/test_holder_kind.py
 
       # every test target of a repository ran, read from the cargo logs (the checker the receipts call)
-      - name: Test the tests-ran checker
-        run: python3 scripts/test_tests_ran_check.py
+      - name: Test the tests-ran checker and its evidence wrapper
+        run: |
+          python3 scripts/test_tests_ran_check.py
+          python3 scripts/test_tests_ran_evidence.py
 
       # the line-number reference baseline only goes down (each manifest holds exactly its count; the roster's
       # comparison with every main is conformance-live.yml)
