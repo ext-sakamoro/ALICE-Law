@@ -17,12 +17,19 @@ resolved row still in the baseline after that, or whose last change is older tha
 (`stale:`). So the baseline only goes down, and someone prunes it (--write) within a week. --write rewrites the
 baseline from what was read (only after the read was whole).
 
-Exit 0 when every repository was read and there is no new finding and no stale row (prune lines allowed), 1 otherwise,
-2 when a repository could not be read, no repository was listed, or no deny.toml was read across all repositories.
+Before any other API call the run reads the account's REST quota (`gh api rate_limit`, which does not count against
+it) and refuses, exit 1, when its own calls would leave less than RESERVE for the gates, or when the quota cannot be
+read: the check is inside the script, so no shell line can start the scan past a refusal. In GitHub Actions the job's own token has a quota of its own (not the account's), so the reserve there is 0;
+the quota is still read and an unreadable one still refuses.
+
+Exit 0 when every repository was read and there is no new finding and no stale row (prune lines allowed), 1 otherwise
+or on a quota refusal, 2 when a repository could not be read, no repository was listed, or no deny.toml was read
+across all repositories.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -41,6 +48,37 @@ import holder_live as hl  # noqa: E402
 GITHUB = "https://github.com/"
 GRACE_DAYS = 7
 GRACE_WINDOW_DAYS = 40
+# the API calls of one run: listing the public repositories (100 a page) and slack; the fetches are git, not the API
+API_ESTIMATE = 10
+RESERVE = 1500
+
+
+def read_quota(run=subprocess.run) -> tuple[int, int] | None:
+    """(remaining, reset epoch seconds) of the core REST quota, or None when it cannot be read"""
+    try:
+        p = run(["gh", "api", "rate_limit", "--jq", '.resources.core | "\\(.remaining) \\(.reset)"'],
+                capture_output=True, text=True)
+        remaining, reset = p.stdout.split()
+        return int(remaining), int(reset)
+    except (ValueError, AttributeError, OSError):
+        return None
+
+
+def reserve_here(env=os.environ) -> int:
+    """the reserve for the account's gates; 0 in GitHub Actions, whose job token has a quota of its own"""
+    return 0 if env.get("GITHUB_ACTIONS") == "true" else RESERVE
+
+
+def quota_refusal(estimate: int, quota: tuple[int, int] | None, reserve: int) -> str | None:
+    """why the run must not start now, or None"""
+    if quota is None:
+        return "the GitHub API quota could not be read (gh api rate_limit): not started"
+    remaining, reset = quota
+    if remaining - estimate < reserve:
+        at = time.strftime("%H:%M:%S", time.localtime(reset))
+        return (f"about {estimate} API calls would leave {remaining - estimate} of the {remaining} remaining, under "
+                f"the reserve of {reserve} for the gates: not started (the quota resets at {at})")
+    return None
 BASELINE = HERE.parent / "conformance" / "deny-unmaintained-baseline.toml"
 HEADER = """# deny.toml files of public repositories that do not set an [advisories] key (scripts/deny_unmaintained_live.py).
 # "#unmaintained": unmaintained = "all" (cargo-deny 0.22 checks unmaintained advisories only for the workspace's own
@@ -175,6 +213,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"deny unmaintained baseline: {len(load_baseline(a.baseline)) if not problems else 0} rows, "
               f"{len(problems)} problem(s)")
         return 1 if problems else 0
+    why = quota_refusal(API_ESTIMATE, read_quota(), reserve_here())
+    if why:
+        print(f"deny unmaintained live: {why}")
+        return 1
     try:
         repos = hl.public_repos(a.owner)
     except hl.Unreadable as e:

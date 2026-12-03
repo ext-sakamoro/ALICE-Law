@@ -35,4 +35,7 @@ jobs:
         run: python3 scripts/quiet_tests.py scripts/test_deny_unmaintained_check.py
 
       - name: The baseline's form (the daily run compares against it)
+        # --lint-baseline reads only the file, but the script can reach gh, so the step carries the token like any other
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/deny_unmaintained_live.py --lint-baseline

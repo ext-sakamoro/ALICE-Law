@@ -177,5 +177,57 @@ class Baseline(unittest.TestCase):
             self.assertEqual(len(self.live.lint_baseline(p)), 1)
 
 
+
+class Quota(unittest.TestCase):
+    """the live run reads the account's REST quota before any other API call and refuses below the reserve"""
+
+    def setUp(self):
+        import deny_unmaintained_live as live
+        self.live = live
+        self.saved = (live.read_quota, live.reserve_here, live.hl.public_repos)
+        self.listed = []
+        live.hl.public_repos = lambda owner: self.listed.append(owner) or []
+
+    def tearDown(self):
+        self.live.read_quota, self.live.reserve_here, self.live.hl.public_repos = self.saved
+
+    def run_main(self):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = self.live.main([])
+        return rc, out.getvalue()
+
+    def test_a_low_quota_exits_1_before_any_listing(self):
+        self.live.read_quota = lambda: (264, 1_800_000_000)
+        self.live.reserve_here = lambda: 1500
+        rc, out = self.run_main()
+        self.assertEqual((rc, self.listed), (1, []))
+        self.assertIn("not started", out)
+
+    def test_an_unreadable_quota_exits_1_before_any_listing(self):
+        self.live.read_quota = lambda: None
+        self.live.reserve_here = lambda: 0
+        rc, out = self.run_main()
+        self.assertEqual((rc, self.listed), (1, []))
+        self.assertIn("could not be read", out)
+
+    def test_enough_quota_goes_on_to_the_listing(self):
+        self.live.read_quota = lambda: (4000, 1_800_000_000)
+        self.live.reserve_here = lambda: 1500
+        rc, out = self.run_main()
+        self.assertEqual((rc, self.listed), (2, ["ext-sakamoro"]))
+        self.assertIn("no public repository listed", out)
+
+    def test_the_reserve_is_0_only_in_github_actions(self):
+        self.assertEqual(self.saved[1]({"GITHUB_ACTIONS": "true"}), 0)
+        self.assertEqual(self.saved[1]({}), self.live.RESERVE)
+
+    def test_the_refusal_rule(self):
+        self.assertIsNone(self.live.quota_refusal(10, (1510, 0), 1500))
+        self.assertIsNotNone(self.live.quota_refusal(10, (1509, 0), 1500))
+        self.assertIsNotNone(self.live.quota_refusal(0, None, 0))
+
 if __name__ == "__main__":
     unittest.main()
