@@ -13,10 +13,13 @@ Written to <out>/<step>.json:
     {"step", "command", "exit", "targets": [{"path", "binary", "count", "executed", "ignored", "filtered", "ok",
      "listed"}], "failed": [...], "unpaired": [...], "crosscheck": [...]}
 
-Cross-check (a second source that is not the run's output): for each native test binary the run named (a file
-under target/ that exists and is not .wasm), `<binary> --list --format terse` gives the tests it holds; the run's
-passed + failed + ignored + filtered out must equal that count, else the step fails (a binary that ran fewer tests
-than it has, without saying they were filtered).
+Cross-check (a second source that is not the run's output): for each native test binary the run named (every
+Running line's binary that is not .wasm, read relative to the directory the wrapper runs in), `<binary> --list
+--format terse` gives the tests it holds; the run's passed + failed + ignored + filtered out must equal that count,
+else the step fails (a binary that ran fewer tests than it has, without saying they were filtered). A native binary
+that is not a file there, or a Running line that names none, fails the step too: nothing compared is never a pass
+(run the wrapper from the directory cargo prints its paths against). A .wasm binary is run by a runner such as
+wasmtime and is not listed.
 
 Exit code: the command's own, unchanged, when it is not 0. When the command exits 0 and the cross-check finds a
 mismatch, 1. An evidence file that cannot be written is exit 2 (no evidence is a failure, never a pass).
@@ -117,7 +120,13 @@ def evidence(step: str, command: list[str], code: int, text: str, cwd: Path) -> 
         row = {"path": r.path, "binary": b, "count": r.count, "executed": r.executed, "ignored": t["ignored"],
                "filtered": t["filtered"], "ok": r.ok, "listed": None}
         bp = (cwd / b) if b else None
-        if bp is not None and bp.suffix != ".wasm" and bp.is_file():
+        if bp is None:
+            crosscheck.append(f"{r.path}: its Running line names no binary (nothing to list)")
+        elif bp.suffix == ".wasm":
+            pass  # run by a runner (wasmtime), not a native binary to list; its count comes from the run
+        elif not bp.is_file():
+            crosscheck.append(f"{r.path}: binary not found: {b} (from {cwd}; nothing was listed)")
+        else:
             n = listed(bp)
             row["listed"] = n
             if n is None:

@@ -104,7 +104,7 @@ class Evidence(unittest.TestCase):
         self.assertEqual((rc, ev["crosscheck"]), (0, []))
         self.assertEqual(ev["targets"][0]["ignored"], 1)
 
-    def test_a_wasm_binary_is_not_listed_and_a_missing_binary_is_not_listed(self):
+    def test_a_wasm_binary_is_not_listed(self):
         wasm = self.root / "target" / "wasm32-wasip1" / "debug" / "deps"
         wasm.mkdir(parents=True)
         (wasm / "w-1.wasm").write_bytes(b"\0asm")  # present, but not a native binary to list
@@ -113,6 +113,37 @@ class Evidence(unittest.TestCase):
         rc, ev = self.run_main(out)
         self.assertEqual((rc, ev["crosscheck"]), (0, []))
         self.assertIsNone(ev["targets"][0]["listed"])
+
+    def test_a_native_binary_that_is_not_a_file_fails_the_step(self):
+        # a command run against another directory (--manifest-path, -C, another target dir): the binary cargo names
+        # is not under the wrapper's cwd, so nothing can be listed; the step fails rather than pass having compared 0
+        rc, ev = self.run_main("     Running tests/a.rs (target/debug/deps/a-1)\nrunning 1 test\n"
+                               "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+        self.assertEqual(rc, 1)
+        self.assertEqual(len(ev["crosscheck"]), 1)
+        self.assertIn("binary not found: target/debug/deps/a-1", ev["crosscheck"][0])
+        self.assertIsNone(ev["targets"][0]["listed"])
+
+    def test_one_missing_binary_among_listed_ones_still_fails_the_step(self):
+        self.binary("a-1", 1)
+        rc, ev = self.run_main("     Running tests/a.rs (target/debug/deps/a-1)\nrunning 1 test\n"
+                               "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
+                               "     Running tests/b.rs (target/debug/deps/b-2)\nrunning 1 test\n"
+                               "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+        self.assertEqual(rc, 1)
+        self.assertEqual([c.split(":")[0] for c in ev["crosscheck"]], ["tests/b.rs"])
+
+    def test_a_missing_binary_does_not_replace_a_failing_exit_code(self):
+        rc, ev = self.run_main("     Running tests/a.rs (target/debug/deps/a-1)\nrunning 1 test\n"
+                               "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 filtered out\n", 101)
+        self.assertEqual(rc, 101)
+        self.assertIn("binary not found", ev["crosscheck"][0])
+
+    def test_a_running_line_that_names_no_binary_fails_the_step(self):
+        rc, ev = self.run_main("     Running tests/a.rs (target/debug/deps/a-1\nrunning 1 test\n"
+                               "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("names no binary", ev["crosscheck"][0])
 
     def test_a_binary_that_cannot_list_fails_the_step(self):
         script(self.bin / "a-1", "exit 2\n")
