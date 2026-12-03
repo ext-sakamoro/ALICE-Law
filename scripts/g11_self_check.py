@@ -616,6 +616,7 @@ def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHA
     env["GIT_CONFIG_COUNT"] = str(n + 1)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     failed: list[str] = []
+    timed_out: list[str] = []
     lines: list[str] = [law_line] if law_line else []
     with tempfile.TemporaryDirectory() as tmp:
         clone = Path(tmp) / "clone"
@@ -674,8 +675,11 @@ def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHA
                     r = subprocess.run([sys.executable, rel], cwd=where, env=env, capture_output=True, text=True,
                                        encoding="utf-8", errors="replace", timeout=timeout)
                     results[rel] = (r.returncode, r.stdout + r.stderr, time.monotonic() - t0)
-                except subprocess.TimeoutExpired:
-                    results[rel] = (None, "", time.monotonic() - t0)
+                except subprocess.TimeoutExpired as e:
+                    # the output so far: where the test was when the bound cut it off
+                    part = "".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else (x or "")
+                                   for x in (e.stdout, e.stderr))
+                    results[rel] = (None, part, time.monotonic() - t0)
 
         t_all = time.monotonic()
         with ThreadPoolExecutor(len(clones)) as pool:
@@ -685,8 +689,12 @@ def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHA
         for rel in run:
             code, out, secs = results[rel]
             if code is None:
-                failed.append(rel)
-                lines.append(f"{rel}: did not finish in {timeout} s")
+                timed_out.append(rel)
+                tail = [ln for ln in out.splitlines() if ln.strip()][-6:]
+                lines.append(f"{rel}: timed out: did not finish in {timeout} s (not a test failure; its last "
+                             f"output follows)" if tail else f"{rel}: timed out: did not finish in {timeout} s "
+                             f"(not a test failure; it printed nothing)")
+                lines.extend(f"  {ln}" for ln in tail)
                 continue
             took[rel] = secs
             if code != 0:
@@ -694,8 +702,13 @@ def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHA
                 tail = [ln for ln in out.splitlines() if ln.strip()][-6:]
                 lines.append(f"{rel}: exit {code}")
                 lines.extend(f"  {ln}" for ln in tail)
-    if failed:
-        lines.append(f"{len(failed)} of {len(run)} shared test file(s) failed: {', '.join(failed)}")
+    if failed or timed_out:
+        parts = []
+        if failed:
+            parts.append(f"{len(failed)} of {len(run)} shared test file(s) failed: {', '.join(failed)}")
+        if timed_out:
+            parts.append(f"{len(timed_out)} of {len(run)} timed out after {timeout} s: {', '.join(timed_out)}")
+        lines.append("; ".join(parts))
         return 1, lines
     tail = f" ({len(elsewhere)} declared for other platforms, not run here)" if elsewhere else ""
     slow = sorted(took.items(), key=lambda kv: -kv[1])[:3]
