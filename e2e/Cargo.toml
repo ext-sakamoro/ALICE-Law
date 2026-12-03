@@ -12,7 +12,7 @@ description = "End to end check across the core ALICE crates: read a law, comput
 # (scripts/main_mode.py), so the mutations of scripts/e2e_teeth.py reach the test.
 [dependencies]
 alice-lol = { git = "https://github.com/ext-sakamoro/ALICE-LOL", branch = "main", version = "0.5", features = ["physics"] }
-alice-physics = { git = "https://github.com/ext-sakamoro/ALICE-Physics", branch = "main", version = "4", default-features = false, features = ["std"] }
+alice-physics = { git = "https://github.com/ext-sakamoro/ALICE-Physics", branch = "main", version = ">=4, <6", default-features = false, features = ["std"] }
 alice-sdf = { git = "https://github.com/ext-sakamoro/ALICE-SDF", branch = "main", version = "7" }
 alice-db = { git = "https://github.com/ext-sakamoro/ALICE-DB", branch = "main", version = "0.7" }
 alice-zip = { git = "https://github.com/ext-sakamoro/ALICE-Zip", branch = "main", version = "0.12" }
