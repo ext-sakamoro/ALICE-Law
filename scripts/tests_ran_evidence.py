@@ -10,8 +10,11 @@ tests_ran_check.py's reader (Running / Doc-tests sections, `running N` blocks ne
 result:` under a runner such as wasmtime). Whatever a later step prints, the evidence is what this command ran.
 
 Written to <out>/<step>.json:
-    {"step", "command", "exit", "targets": [{"path", "binary", "count", "executed", "ignored", "filtered", "ok",
+    {"step", "commit", "run", "command", "exit", "targets": [{"path", "binary", "count", "executed", "ignored", "filtered", "ok",
      "listed"}], "failed": [...], "unpaired": [...], "crosscheck": [...]}
+
+`commit` is the commit the step ran on (GITHUB_SHA, else `git rev-parse HEAD` in the directory it runs in, else null)
+and `run` the CI run (GITHUB_RUN_ID, null outside CI): the reader judges a tree only with files made on its commit.
 
 Cross-check (a second source that is not the run's output): for each native test binary the run named (every
 Running line's binary that is not .wasm, read relative to the directory the wrapper runs in), `<binary> --list
@@ -29,6 +32,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -109,6 +113,19 @@ def listed(binary: Path) -> int | None:
     return sum(1 for ln in out.stdout.splitlines() if TERSE.search(ln.strip()))
 
 
+def provenance(cwd: Path) -> tuple[str | None, str | None]:
+    """(the commit the step ran on, the CI run id): GITHUB_SHA / GITHUB_RUN_ID, else git's HEAD and no run"""
+    sha = os.environ.get("GITHUB_SHA") or None
+    if sha is None:
+        try:
+            out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cwd, capture_output=True, text=True,
+                                 encoding="utf-8", check=False)
+            sha = out.stdout.strip() or None if out.returncode == 0 else None
+        except OSError:
+            sha = None
+    return sha, os.environ.get("GITHUB_RUN_ID") or None
+
+
 def evidence(step: str, command: list[str], code: int, text: str, cwd: Path) -> dict:
     runs, failed, unpaired = trc.read_runs(text)
     bins = binaries(text)
@@ -135,7 +152,8 @@ def evidence(step: str, command: list[str], code: int, text: str, cwd: Path) -> 
                 crosscheck.append(f"{r.path}: ran {r.executed} + ignored {t['ignored']} + filtered {t['filtered']}"
                                   f" != {n} listed by {b} --list")
         targets.append(row)
-    return {"step": step, "command": command, "exit": code, "targets": targets, "failed": sorted(failed),
+    commit, run_id = provenance(cwd)
+    return {"step": step, "commit": commit, "run": run_id, "command": command, "exit": code, "targets": targets, "failed": sorted(failed),
             "unpaired": unpaired, "crosscheck": crosscheck}
 
 

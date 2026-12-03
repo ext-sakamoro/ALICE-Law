@@ -388,5 +388,93 @@ class Verdict(unittest.TestCase):
         self.assertEqual(trc.main(["--metadata", str(m), str(bad)]), 0)
 
 
+SHA = "0123456789abcdef0123456789abcdef01234567"
+OTHER = "fedcba9876543210fedcba9876543210fedcba98"
+
+
+def ev(step: str, rows: list[tuple[str, int, int, bool]], commit: str | None = SHA, exit_code: int = 0,
+       crosscheck: list[str] | None = None, unpaired: list[str] | None = None, failed: list[str] | None = None) -> dict:
+    """an evidence file as tests_ran_evidence.py writes it; rows are (path, count, executed, ok)"""
+    return {"step": step, "commit": commit, "run": "1", "command": ["cargo", "test"], "exit": exit_code,
+            "targets": [{"path": p, "binary": "target/debug/deps/x", "count": c, "executed": e, "ignored": 0,
+                         "filtered": 0, "ok": ok, "listed": c} for p, c, e, ok in rows],
+            "failed": failed or [], "unpaired": unpaired or [], "crosscheck": crosscheck or []}
+
+
+class EvidenceVerdict(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.targets = trc.targets_from_metadata(package(self.root, ["a", "b"]))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def verdict(self, *files: dict, commit: str = SHA):
+        return trc.check_evidence(self.targets, [(f"s{i}.json", e) for i, e in enumerate(files)], commit)
+
+    def test_every_target_in_the_evidence_of_the_judged_commit_is_green(self):
+        f, _ = self.verdict(ev("default", [("src/lib.rs", 5, 5, True), ("tests/a.rs", 3, 3, True)]),
+                            ev("ffi", [("tests/b.rs", 1, 1, True)]))
+        self.assertEqual(f, [])
+
+    def test_evidence_made_on_another_commit_does_not_count(self):
+        # a stale artifact (an earlier run) or another repository's: its targets are not read at all
+        f, _ = self.verdict(ev("default", [("tests/a.rs", 3, 3, True), ("tests/b.rs", 1, 1, True)], commit=OTHER))
+        self.assertTrue(any("stale or foreign" in x for x in f), f)
+        self.assertTrue(any("tests/a.rs: never ran" in x for x in f), f)
+
+    def test_evidence_with_no_commit_does_not_count(self):
+        f, _ = self.verdict(ev("default", [("tests/a.rs", 3, 3, True), ("tests/b.rs", 1, 1, True)], commit=None))
+        self.assertTrue(any("(none)" in x and "stale or foreign" in x for x in f), f)
+
+    def test_the_commit_compare_ignores_case_but_not_length(self):
+        rows = [("tests/a.rs", 3, 3, True), ("tests/b.rs", 1, 1, True)]
+        self.assertEqual(self.verdict(ev("d", rows, commit=SHA.upper()))[0], [])
+        self.assertTrue(self.verdict(ev("d", rows, commit=SHA[:12]))[0])
+        f, _ = self.verdict(ev("d", rows), commit=SHA[:12])  # a short sha to judge by is refused, not prefix-matched
+        self.assertIn("not a full sha", f[0])
+
+    def test_a_file_with_no_target_is_not_run(self):
+        f, _ = self.verdict(ev("default", [("tests/a.rs", 3, 3, True), ("tests/b.rs", 1, 1, True)]), ev("empty", []))
+        self.assertEqual(f, ["s1.json: step empty holds no test target (its command ran no test binary)"])
+
+    def test_a_non_zero_exit_a_crosscheck_or_an_unpaired_entry_fails(self):
+        rows = [("tests/a.rs", 3, 3, True), ("tests/b.rs", 1, 1, True)]
+        for kw, word in ((dict(exit_code=101), "exited 101"), (dict(crosscheck=["x: ran 1 != 2"]), "cross-check"),
+                         (dict(unpaired=["tests/c.rs"]), "unpaired")):
+            with self.subTest(word=word):
+                f, _ = self.verdict(ev("d", rows, **kw))
+                self.assertEqual(len(f), 1, f)
+                self.assertIn(word, f[0])
+
+    def test_a_target_missing_from_every_file_fails_by_name(self):
+        f, _ = self.verdict(ev("d", [("tests/a.rs", 3, 3, True)]))
+        self.assertEqual(len(f), 1)
+        self.assertIn("tests/b.rs: never ran", f[0])
+
+    def test_a_failed_or_empty_run_is_not_evidence(self):
+        f, _ = self.verdict(ev("d", [("tests/a.rs", 3, 2, False), ("tests/b.rs", 0, 0, True)]))
+        self.assertEqual(len(f), 2, f)
+
+    def test_no_file_or_a_file_that_is_not_evidence(self):
+        self.assertEqual(trc.check_evidence(self.targets, [], SHA)[0], ["no evidence file given: nothing was read"])
+        f, _ = self.verdict({"step": "x"})
+        self.assertIn("not an evidence file", f[0])
+
+    def test_main_reads_evidence_files_and_needs_the_commit(self):
+        m = self.root / "meta.json"
+        m.write_text(json.dumps(package(self.root, ["a"])), encoding="utf-8")
+        good, old, junk = self.root / "good.json", self.root / "old.json", self.root / "junk.json"
+        good.write_text(json.dumps(ev("d", [("tests/a.rs", 1, 1, True)])), encoding="utf-8")
+        old.write_text(json.dumps(ev("d", [("tests/a.rs", 1, 1, True)], commit=OTHER)), encoding="utf-8")
+        junk.write_text("not json", encoding="utf-8")
+        base = ["--metadata", str(m), "--evidence"]
+        self.assertEqual(trc.main([*base, "--commit", SHA, str(good)]), 0)
+        self.assertEqual(trc.main([*base, "--commit", SHA, str(old)]), 1)
+        self.assertEqual(trc.main([*base, "--commit", SHA, str(junk)]), 1)
+        self.assertEqual(trc.main([*base, str(good)]), 2)  # no commit to judge by
+
+
 if __name__ == "__main__":
     unittest.main()

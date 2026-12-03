@@ -29,6 +29,12 @@ per (job, step) by pairing the two sequences in order (harness = false targets t
 step whose counts differ is a failure naming the step (cargo test with 2>&1 there makes it pairable).
 
     python3 scripts/tests_ran_check.py [--root DIR] [--metadata FILE] LOG [LOG ...]
+    python3 scripts/tests_ran_check.py [--root DIR] [--metadata FILE] --evidence --commit SHA tests-ran/*.json
+
+With --evidence the files are what tests_ran_evidence.py wrote for each wrapped test step (one 2>&1 pipe, read as the
+command ran): the same rule over their targets, and each file also fails on its own when it was made on another commit
+than SHA (the tree judged: no stale or foreign artifact counts) or carries none, when its command exited non-zero,
+its --list cross-check or its unpaired list is not empty, or it holds no target (a step that ran no test binary).
 """
 from __future__ import annotations
 
@@ -251,14 +257,65 @@ def check(targets: list[Target], logs: list[str]) -> tuple[list[str], list[str]]
     runs: list[Run] = []
     failed: set[str] = set()
     no_harness = frozenset(p for t in targets if not t.harness for p in t.paths)
-    findings, notes = [], []
+    findings: list[str] = []
     for text in logs:
         r, f, unpairable = read_runs(text, no_harness)
         runs += r
         failed |= f
         findings += unpairable
     if not runs and not findings:
-        return ["no `Running <file>.rs` line in the logs: nothing was read"], notes
+        return ["no `Running <file>.rs` line in the logs: nothing was read"], []
+    return verdict(targets, runs, failed, findings)
+
+
+EVIDENCE_KEYS = ("step", "exit", "targets", "failed", "unpaired", "crosscheck")
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def check_evidence(targets: list[Target], evidence: list[tuple[str, object]],
+                   commit: str) -> tuple[list[str], list[str]]:
+    """(findings, notes) from the evidence files tests_ran_evidence.py writes ({step, commit, run, exit, targets,
+    failed, unpaired, crosscheck}), each as (its name, its parsed JSON), instead of logs: the runs are the files'
+    targets. A file is a finding of its own when it is not such an object, when its commit is not `commit` (the tree
+    being judged: a stale or another repository's artifact proves nothing about it; a file with no commit too), when
+    its command exited non-zero, when its cross-check or its unpaired list is not empty, or when it holds no target: a
+    step that ran no test binary is not run (the wrapper writes `targets: []` and exit 0 for a command that printed no
+    `Running` line). A file that fails on its commit gives no run. No file at all is a finding."""
+    if not evidence:
+        return ["no evidence file given: nothing was read"], []
+    want = commit.strip().lower()
+    if not FULL_SHA.fullmatch(want):
+        return [f"the commit to judge is not a full sha: {commit!r}"], []
+    runs: list[Run] = []
+    failed: set[str] = set()
+    findings: list[str] = []
+    for name, ev in evidence:
+        if not isinstance(ev, dict) or any(k not in ev for k in EVIDENCE_KEYS) or not isinstance(ev["targets"], list):
+            findings.append(f"{name}: not an evidence file (keys {', '.join(EVIDENCE_KEYS)})")
+            continue
+        got = str(ev.get("commit") or "").strip().lower()
+        if got != want:
+            findings.append(f"{name}: step {ev['step']} was made on commit {got or '(none)'}, not {want} "
+                            f"(run {ev.get('run') or '(none)'}): a stale or foreign artifact")
+            continue
+        if ev["exit"] != 0:
+            findings.append(f"{name}: step {ev['step']} exited {ev['exit']}")
+        for c in ev["crosscheck"] or []:
+            findings.append(f"{name}: step {ev['step']}: cross-check: {c}")
+        for u in ev["unpaired"] or []:
+            findings.append(f"{name}: step {ev['step']}: unpaired: {u}")
+        if not ev["targets"]:
+            findings.append(f"{name}: step {ev['step']} holds no test target (its command ran no test binary)")
+        for t in ev["targets"]:
+            runs.append(Run(_norm(str(t.get("path", ""))), t.get("count"), bool(t.get("ok")), int(t.get("executed") or 0)))
+        failed |= set(ev["failed"] or [])
+    return verdict(targets, runs, failed, findings)
+
+
+def verdict(targets: list[Target], runs: list[Run], failed: set[str],
+            findings: list[str]) -> tuple[list[str], list[str]]:
+    """every target against the runs read (from logs or evidence), adding to the findings already made"""
+    findings, notes = list(findings), []
     for t in sorted(targets, key=lambda t: t.name):
         mine = [r for r in runs if r.path in t.paths]
         shown = sorted(t.paths, key=len)[0]
@@ -337,8 +394,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", type=Path, default=Path("."))
     ap.add_argument("--metadata", type=Path, help="cargo metadata JSON to read instead of running cargo")
+    ap.add_argument("--evidence", action="store_true",
+                    help="the files are tests_ran_evidence.py's JSON (tests-ran/<step>.json), not logs")
+    ap.add_argument("--commit", help="with --evidence: the full sha of the tree judged; every file must carry it")
     ap.add_argument("logs", nargs="+", type=Path)
     a = ap.parse_args(argv)
+    if a.evidence and not a.commit:
+        print("tests_ran_check: --evidence needs --commit <the full sha judged>", file=sys.stderr)
+        return 2
     if a.metadata:
         meta = json.loads(a.metadata.read_text(encoding="utf-8"))
     else:
@@ -357,9 +420,18 @@ def main(argv: list[str] | None = None) -> int:
         try:
             logs.append(p.read_text(encoding="utf-8", errors="replace"))
         except OSError as e:
-            print(f"tests_ran_check: cannot read log {p}: {e}", file=sys.stderr)
+            print(f"tests_ran_check: cannot read {'evidence' if a.evidence else 'log'} {p}: {e}", file=sys.stderr)
             return 1
-    findings, notes = check(targets, logs)
+    if a.evidence:
+        evidence: list[tuple[str, object]] = []
+        for p, text in zip(a.logs, logs):
+            try:
+                evidence.append((p.name, json.loads(text)))
+            except json.JSONDecodeError as e:
+                evidence.append((p.name, f"not JSON: {e}"))
+        findings, notes = check_evidence(targets, evidence, a.commit)
+    else:
+        findings, notes = check(targets, logs)
     for n in notes:
         print(f"  {n}")
     for f in findings:

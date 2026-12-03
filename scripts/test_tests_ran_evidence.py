@@ -13,6 +13,7 @@ import io
 import json
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -165,6 +166,33 @@ class Evidence(unittest.TestCase):
         finally:
             sys.stdout = orig
         self.assertEqual(rc, 2)
+
+    def test_the_commit_and_run_come_from_the_ci_environment(self):
+        self.binary("a-1", 1)
+        out = ("     Running tests/a.rs (target/debug/deps/a-1)\nrunning 1 test\n"
+               "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n")
+        sha = "0123456789abcdef0123456789abcdef01234567"
+        old = {k: os.environ.get(k) for k in ("GITHUB_SHA", "GITHUB_RUN_ID")}
+        try:
+            os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"] = sha, "4711"
+            _, ev = self.run_main(out)
+            self.assertEqual((ev["commit"], ev["run"]), (sha, "4711"))
+            del os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"]
+            _, ev = self.run_main(out)  # outside CI and outside a git tree: no commit to claim
+            self.assertEqual((ev["commit"], ev["run"]), (None, None))
+            subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+                            "-m", "x"], cwd=self.root, check=True)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.root, capture_output=True, text=True,
+                                  check=True).stdout.strip()
+            _, ev = self.run_main(out)  # a local run: git's HEAD where it runs
+            self.assertEqual((ev["commit"], ev["run"]), (head, None))
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
     def test_no_command_is_a_usage_error(self):
         self.assertEqual(tre.main(["--step", "s"]), 2)
