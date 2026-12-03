@@ -73,6 +73,10 @@ name = "ALICE-HTTP"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
+name = "ALICE-Legal"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
 name = "ALICE-LoRa"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
@@ -146,4 +150,8 @@ why = "holds only the shared copies conformance/shared-files.toml lists for it; 
 
 [[holder]]
 name = "ALICE-gRPC"
+why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "text-to-print"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
