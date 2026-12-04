@@ -219,6 +219,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/toolchain_pin_live.py --local "${GITHUB_REPOSITORY#*/}=."
 
+  # No workflow or preflight passes `--ignore` to `cargo audit` (scripts/audit_ignore_live.py): an advisory a repository
+  # accepts is kept in .cargo/audit.toml (cargo audit) and deny.toml (cargo deny), one list per tool; cargo audit does not
+  # fail on a flag that no longer matches, so a second list in the workflow stays after its advisories go. Counts per
+  # file against conformance/audit-ignore-flags-baseline.toml, which only goes down (a new flag and a stale row are
+  # red). An unreadable repository and 0 files read are red. Daily and by hand only.
+  audit-ignore:
+    name: No public repository passes --ignore to cargo audit in its workflows or preflight (baseline only goes down)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v5.0.0
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Test the audit ignore check
+        run: python3 scripts/quiet_tests.py scripts/test_audit_ignore_check.py
+
+      - name: The public repositories' workflows and preflight against the baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/audit_ignore_live.py --local "${GITHUB_REPOSITORY#*/}=."
+
   # Every public repository's deny.toml sets [advisories] unmaintained = "all" and unused-ignored-advisory = "deny"
   # (scripts/deny_unmaintained_live.py): without the first, cargo-deny 0.22 checks unmaintained advisories only for the
   # workspace's own crates while older versions check the whole tree; with the second, a stale ignore is cargo-deny's

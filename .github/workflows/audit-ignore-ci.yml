@@ -1,0 +1,42 @@
+# The audit ignore check on a ci/ branch: its tests, and this repository's own workflows and preflight
+#
+# Conformance (live) reads every public repository daily against the baseline (scripts/audit_ignore_live.py); a ci/
+# branch is not red for another repository's workflow, which it cannot change. Here: the tests of
+# scripts/audit_ignore_check.py and this repository's files (a `cargo audit --ignore` flag is red; 0 files read is
+# red).
+
+name: Audit ignore flags (ci)
+
+on:
+  # also on demand, so a run can be had at a commit whose own push did not touch the paths below
+  workflow_dispatch:
+  push:
+    branches: ["ci/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-ignore-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  audit-ignore:
+    name: Audit ignore check (tests, then this repository's workflows and preflight)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v5.0.0
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Test the audit ignore check
+        run: python3 scripts/quiet_tests.py scripts/test_audit_ignore_check.py
+
+      - name: This repository's workflows and preflight
+        run: python3 scripts/audit_ignore_check.py --repo .
+
+      - name: The baseline's form (the daily run compares against it)
+        run: python3 scripts/audit_ignore_live.py --lint-baseline

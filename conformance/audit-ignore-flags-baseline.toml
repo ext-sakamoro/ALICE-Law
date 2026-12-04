@@ -1,0 +1,37 @@
+# Files of public repositories that pass `--ignore` to `cargo audit` (scripts/audit_ignore_live.py): workflows and
+# scripts/preflight.sh. Each row is "<repository>/<file>" = the number of such flags when the check was added; the daily
+# run is red on any count above its row (a new one) and on any count below it (stale: lower or drop the row with
+# --write). Fix a row by removing the flags; keep an advisory the repository still accepts in .cargo/audit.toml.
+[flags]
+"ALICE-API/preflight.sh" = 6
+"ALICE-API/security-audit.yml" = 6
+"ALICE-Codec/preflight.sh" = 6
+"ALICE-Codec/security-audit.yml" = 6
+"ALICE-Compiler/preflight.sh" = 7
+"ALICE-Compiler/security-audit.yml" = 7
+"ALICE-Crypto/preflight.sh" = 7
+"ALICE-Crypto/security-audit.yml" = 7
+"ALICE-DB/preflight.sh" = 7
+"ALICE-DB/security-audit.yml" = 7
+"ALICE-Edge/preflight.sh" = 2
+"ALICE-Edge/security-audit.yml" = 2
+"ALICE-Font/preflight.sh" = 1
+"ALICE-Font/security-audit.yml" = 1
+"ALICE-LOL/preflight.sh" = 2
+"ALICE-LOL/security-audit.yml" = 2
+"ALICE-ML/preflight.sh" = 3
+"ALICE-ML/security-audit.yml" = 3
+"ALICE-Physics/security-audit.yml" = 2
+"ALICE-SDF/preflight.sh" = 1
+"ALICE-SDF/security-audit.yml" = 1
+"ALICE-Search/preflight.sh" = 1
+"ALICE-Search/security-audit.yml" = 1
+"ALICE-Signal/preflight.sh" = 6
+"ALICE-Signal/security-audit.yml" = 6
+"ALICE-Sync/preflight.sh" = 6
+"ALICE-Sync/security-audit.yml" = 6
+"ALICE-TRT/security-audit.yml" = 4
+"ALICE-View/preflight.sh" = 1
+"ALICE-View/security-audit.yml" = 1
+"ALICE-Voice/preflight.sh" = 1
+"ALICE-Voice/security-audit.yml" = 1
