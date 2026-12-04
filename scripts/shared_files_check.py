@@ -38,7 +38,10 @@ different file at the same path), and either
     holds the new bytes, because no copy could take them first (each repository's check
     refuses a copy the table does not record). --base-table accepts it only from a base row
     that is uniform with exactly the bytes `moved_from` names and with every copy recorded at
-    them. Before the owner lands it, a first move (and a new file) may be re-rolled to other
+    them, over the same holders: a first move changes the bytes only, and holders are added or
+    dropped after the owner lands, as an ordinary planned move (gen_shared_files.py refuses the
+    same, with the same message). Its `moved_from.planned` is the git blob id of those uniform
+    bytes, and live holds the owner to that pair (or the target) until it lands. Before the owner lands it, a first move (and a new file) may be re-rolled to other
     bytes in one commit, from the same bytes as the base's move, keeping its date and the flag;
     a second planned move from other bytes is refused until the first has landed. Live:
     until the owner's main holds the target, the planned bytes must be real: the table's own
@@ -123,11 +126,13 @@ compared is equal, 1 on a finding, 2 when nothing was compared or the input cann
 from __future__ import annotations
 
 import argparse
+import atexit
 import collections
 import datetime
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -249,6 +254,57 @@ def owner_landed(pending: dict, holders: dict) -> bool:
     those bytes (a table row's `variants`, or what the generator found). The one definition of a landed move, used by
     this check and by gen_shared_files.py (a first move's flag stands exactly until this is true)"""
     return pending["owner"] in holders.get(pending["target"], [])
+
+
+def first_move_holder_change(path: str, from_repos: list[str], repos: list[str]) -> str:
+    """the one message gen_shared_files.py and this check give when a first move would also change the row's holders:
+    a first move moves the bytes of the holders the uniform row lists; holders are added (or dropped) after the owner
+    lands, as an ordinary planned move (one move is one change)"""
+    added, dropped = sorted(set(repos) - set(from_repos)), sorted(set(from_repos) - set(repos))
+    change = "; ".join(x for x in (f"adds {', '.join(added)}" if added else "",
+                                   f"drops {', '.join(dropped)}" if dropped else "") if x)
+    return (f"{path}: a first move changes the bytes only, not the holders ({change}): plan the move over the uniform "
+            f"row's holders ({', '.join(sorted(from_repos))}), and change the holders after the owner lands, as an "
+            "ordinary planned move")
+
+
+LAW_REPO_RE = re.compile(r"[/:]ALICE-Law(\.git)?/?$")
+
+
+def default_base_table(table: Path) -> bytes | None:
+    """origin/main's version of `table` when `table` is the table of an ALICE-Law checkout (the base CI compares a
+    change with, so a local run reads what CI reads), else None. Raises Unreadable inside a Law checkout whose
+    origin/main does not have the table (pass --base-table FILE, or --no-base-table to compare without one)"""
+    d = table.resolve().parent
+    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=d, capture_output=True, text=True, encoding="utf-8")
+    if url.returncode != 0 or not LAW_REPO_RE.search(url.stdout.strip()):
+        return None
+    r = subprocess.run(["git", "show", f"origin/main:./{table.name}"], cwd=d, capture_output=True)
+    if r.returncode != 0:
+        raise Unreadable(f"{table}: an ALICE-Law checkout whose origin/main has no {table.name}: the base table CI "
+                         "compares with cannot be read (pass --base-table FILE, or --no-base-table)")
+    return r.stdout
+
+
+def scratch_file(name: str) -> Path:
+    """a file in a directory removed when the process exits"""
+    d = tempfile.mkdtemp(prefix="shared-files-")
+    atexit.register(shutil.rmtree, d, True)
+    return Path(d) / name
+
+
+def resolve_base_table(table: Path, given: Path | None, none: bool, tmp: Path) -> Path | None:
+    """the base table a table-level run compares with: the one given, none with --no-base-table, else origin/main's
+    in an ALICE-Law checkout (printed, so the run says what it compared with)"""
+    if given is not None or none:
+        return given
+    data = default_base_table(table)
+    if data is None:
+        return None
+    tmp.write_bytes(data)
+    print(f"shared files: base table: origin/main's {table.name} (the base CI compares with; --no-base-table to "
+          "compare without one)")
+    return tmp
 
 
 def moving_bytes(e: dict) -> set[str]:
@@ -1026,8 +1082,12 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--strict", action="store_true",
                     help="with --live: an unlisted holder is a finding even with the same bytes (the regeneration "
                          "and landing path of this repository, and the pre-publish gate)")
-    ap.add_argument("--base-table", type=Path,
-                    help="the table this one replaces (origin/main's): more pending rows than it is a finding")
+    base = ap.add_mutually_exclusive_group()
+    base.add_argument("--base-table", type=Path,
+                      help="the table this one replaces (origin/main's): more pending rows than it is a finding "
+                           "(default in an ALICE-Law checkout: origin/main's table, what CI compares with)")
+    base.add_argument("--no-base-table", action="store_true",
+                      help="compare without a base table (a run on main, or a table with no base)")
     a = ap.parse_args(argv)
     if (a.repo is None) != (a.name is None):
         ap.error("--repo and --name go together")
@@ -1050,6 +1110,9 @@ def main(argv: list[str]) -> int:
         base_planned: dict[str, dict] = {}
         base_variants: dict[str, dict] = {}
         base_uniform: dict[str, str] = {}
+        base_repos: dict[str, list[str]] = {}
+        if a.repo is None and a.discover is None:
+            a.base_table = resolve_base_table(a.table, a.base_table, a.no_base_table, scratch_file("base.toml"))
         if a.base_table is not None:
             base_entries = load(a.base_table.read_text(encoding="utf-8"))
             base_pending = pending_counts(base_entries)
@@ -1057,6 +1120,7 @@ def main(argv: list[str]) -> int:
             base_planned = {e["path"]: e["pending"] for e in base_entries if is_planned(e)}
             base_variants = {e["path"]: e["pending"]["variants"] for e in base_entries if "pending" in e}
             base_uniform = {e["path"]: e["sha256"] for e in base_entries if "sha256" in e}
+            base_repos.update({e["path"]: sorted(e["repos"]) for e in base_entries})
         if a.repo is not None:
             if not is_repo_name(a.name):
                 raise Unreadable(f"--name {a.name!r} is not a repository name (ALICE-… or a listed product)")
@@ -1104,6 +1168,10 @@ def main(argv: list[str]) -> int:
                 continue
             p, b = e["pending"], base_planned.get(e["path"])
             m = p.get("moved_from")
+            if (p.get("first_move") and b is None and e["path"] in base_uniform
+                    and sorted(e["repos"]) != base_repos.get(e["path"])):
+                problems.append(first_move_holder_change(e["path"], base_repos[e["path"]], e["repos"]))
+                continue
             if m is not None:
                 base_known = set(base_variants.get(e["path"], {})) | {p["target"], m["target"], "absent"}
                 added = sorted(set(p["variants"]) - base_known)

@@ -115,7 +115,7 @@ if git cat-file -e "$base":conformance/shared-files.toml 2>/dev/null; then
   python3 scripts/consumer_table_parse.py --table conformance/shared-files.toml --base-table "$base_table"
   rm -f "$base_table"
 else
-  python3 scripts/shared_files_check.py --table conformance/shared-files.toml --lock-file .github/workflows/conformance-live.yml
+  python3 scripts/shared_files_check.py --table conformance/shared-files.toml --no-base-table --lock-file .github/workflows/conformance-live.yml
   python3 scripts/consumer_table_parse.py --table conformance/shared-files.toml
 fi
 python3 scripts/shared_files_check.py --table conformance/shared-files.toml --repo . --name ALICE-Law

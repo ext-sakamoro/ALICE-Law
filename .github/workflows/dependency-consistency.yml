@@ -166,7 +166,7 @@ jobs:
               --base-table "$RUNNER_TEMP/base-shared-files.toml"
           else
             echo "the base $base has no conformance/shared-files.toml: no ratchet base"
-            python3 scripts/shared_files_check.py --table conformance/shared-files.toml --lock-file .github/workflows/conformance-live.yml
+            python3 scripts/shared_files_check.py --table conformance/shared-files.toml --no-base-table --lock-file .github/workflows/conformance-live.yml
             python3 scripts/consumer_table_parse.py --table conformance/shared-files.toml
           fi
           python3 scripts/shared_files_check.py --table conformance/shared-files.toml --repo . --name ALICE-Law

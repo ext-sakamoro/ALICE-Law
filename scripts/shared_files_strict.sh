@@ -34,7 +34,7 @@ case "${1:-}" in
   *) echo "shared-files strict: unknown argument $1 (scripts/shared_files_strict.sh [--daily]): not a pass" >&2; exit 2 ;;
 esac
 if [ "$mode" = daily ]; then
-  table_args="--strict"; gen_args="--strict"
+  table_args="--strict --no-base-table"; gen_args="--strict --no-base-table"
 else
   # the landing mode compares with the base (LAW_BASE_REF, by default the one scripts/ci_base.py names: the
   # merge-base with origin/main, or main's parent on main; LAW_BASE_TABLE names the file directly): what this

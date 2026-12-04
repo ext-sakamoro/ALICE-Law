@@ -359,6 +359,9 @@ def build(rows: list[dict], repo_of, old: dict[str, dict], today: str,
                 blobs[sfc.git_blob(data)] = hashlib.sha256(data).hexdigest()
         base = {"path": row["path"], "repos": sorted(row["order"]), "paths": row["paths"], "exempt": row["exempt"]}
         prev = old.get(row["path"], {}).get("pending")
+        if (prev is not None and prev.get("first_move") and not sfc.owner_landed(prev, found)
+                and sorted(old[row["path"]]["repos"]) != base["repos"]):
+            raise sfc.Unreadable(sfc.first_move_holder_change(row["path"], old[row["path"]]["repos"], base["repos"]))
         # a rollout: the registry's next= (or the planned id the table keeps) held by one of the mains
         nxt = (planned_ids or {}).get(row["path"]) or row.get("next") or (prev or {}).get("planned")
         was_planned = prev is not None and "planned" in prev
@@ -435,6 +438,10 @@ def build(rows: list[dict], repo_of, old: dict[str, dict], today: str,
                                                 "owner": owner, "planned": nxt, "moved_from": moved,
                                                 "variants": variants}})
             continue
+        was = old.get(row["path"], {})
+        if (nxt and not prev and nxt == (planned_ids or {}).get(row["path"]) and row["path"] in targets
+                and "sha256" in was and sorted(was["repos"]) != base["repos"]):
+            raise sfc.Unreadable(sfc.first_move_holder_change(row["path"], was["repos"], base["repos"]))
         if (nxt and not prev and nxt == (planned_ids or {}).get(row["path"]) and row["path"] in targets
                 and len(found) == 1 and "absent" not in found):
             # the first move of a uniform row to bytes no main holds yet: without a planned row no copy could take
@@ -612,9 +619,13 @@ def main(argv: list[str]) -> int:
                     help="with --check: an unlisted holder with the row's own bytes is a failure, not a report (the "
                          "daily universe scan)")
     ap.add_argument("--today", help="the date a new pending row records (default: today, UTC)")
-    ap.add_argument("--base-table", type=Path,
-                    help="with --check: the table at the base (origin/main); a holder it lists that the table under "
-                         "check dropped is a difference, not an unlisted holder that landed elsewhere")
+    base_arg = ap.add_mutually_exclusive_group()
+    base_arg.add_argument("--base-table", type=Path,
+                          help="with --check: the table at the base (origin/main); a holder it lists that the table "
+                               "under check dropped is a difference, not an unlisted holder that landed elsewhere "
+                               "(default in an ALICE-Law checkout: origin/main's table, what CI compares with)")
+    base_arg.add_argument("--no-base-table", action="store_true",
+                          help="with --check: compare without a base table (a run on main, or a table with no base)")
     ap.add_argument("--strict", action="store_true",
                     help="with --check: a row that gained holders with its own bytes is a difference too (the"
                          " regeneration and landing path, and the pre-publish gate)")
@@ -627,6 +638,8 @@ def main(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     today = a.today or datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     try:
+        if a.check:
+            a.base_table = sfc.resolve_base_table(a.table, a.base_table, a.no_base_table, sfc.scratch_file("base.toml"))
         targets = {}
         for t in a.target:
             path, _, rest = t.partition("=")

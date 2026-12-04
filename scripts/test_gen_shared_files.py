@@ -246,6 +246,38 @@ class Generate(Base):
         self.assertEqual(code, 2, out)
         self.assertIn("the owner ALICE-Z is not one of the listed repositories", out)
 
+    def test_a_first_move_does_not_change_the_holders(self):
+        # one move is one change (2026-12-04): a first move moves the bytes of the holders the uniform row lists; a
+        # holder added in the same regeneration (absent on its main) is refused with the check's own message, both
+        # when the move is planned and when an unlanded first move is regenerated with more holders
+        v2 = SHARED + b"# v2\n"
+        self.assertEqual(self.gen("--write", "--registry", str(self.registry("scripts/s.sh\tALICE-A,ALICE-B\n")))[0], 0)
+        before = self.t.read_text(encoding="utf-8")
+        grown = self.registry(f"scripts/s.sh\tALICE-A,ALICE-B,ALICE-C\tpending\tnext={sfc.git_blob(v2)}\n")
+        code, out = self.gen("--write", "--registry", str(grown), "--next-from", str(grown), "--target",
+                             f"scripts/s.sh={h(v2)}@ALICE-A")
+        self.assertEqual(code, 2, out)
+        self.assertIn("a first move changes the bytes only, not the holders (adds ALICE-C)", out)
+        self.assertEqual(self.t.read_text(encoding="utf-8"), before)
+        # planned over the uniform row's holders: a first move
+        reg = self.registry(f"scripts/s.sh\tALICE-A,ALICE-B\tpending\tnext={sfc.git_blob(v2)}\n")
+        self.assertEqual(self.gen("--write", "--next-from", str(reg), "--target", f"scripts/s.sh={h(v2)}@ALICE-A")[0], 0)
+        self.assertTrue(self.entries()["scripts/s.sh"]["pending"]["first_move"])
+        planned = self.t.read_text(encoding="utf-8")
+        # holders added before the owner lands: refused, the table unchanged (registry() writes one file)
+        grown = self.registry(f"scripts/s.sh\tALICE-A,ALICE-B,ALICE-C\tpending\tnext={sfc.git_blob(v2)}\n")
+        code, out = self.gen("--write", "--registry", str(grown), "--next-from", str(grown))
+        self.assertEqual(code, 2, out)
+        self.assertIn("a first move changes the bytes only, not the holders (adds ALICE-C)", out)
+        self.assertIn("change the holders after the owner lands", out)
+        self.assertEqual(self.t.read_text(encoding="utf-8"), planned)
+        # after the owner lands it is an ordinary planned row: the holder is added
+        self.w.commit("ALICE-A", {"scripts/s.sh": v2})
+        self.assertEqual(self.gen("--write", "--registry", str(grown), "--next-from", str(grown))[0], 0)
+        e = self.entries()["scripts/s.sh"]
+        self.assertEqual(e["repos"], ["ALICE-A", "ALICE-B", "ALICE-C"])
+        self.assertNotIn("first_move", e["pending"])
+
     def test_a_first_move_is_re_rolled_before_it_lands_on_its_first_date(self):
         # a wrong plan rolls forward in one commit: the row keeps its date, the flag and the bytes it moves from
         # (closing it by hand and planning it again on a later day would restart its clock, so that is refused)
