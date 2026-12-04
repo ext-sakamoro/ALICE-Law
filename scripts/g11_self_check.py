@@ -576,6 +576,23 @@ def shared_test_lanes() -> int:
     return max(1, min(4, os.cpu_count() or 1))
 
 
+UNITTEST_CASE = re.compile(r"^(FAIL|ERROR): \S")
+EXCEPTION_LINE = re.compile(r"^[A-Za-z_][\w.]*(Error|Exception|Exit)\b")
+
+
+def failure_lines(out: str, cases: int = 8, exceptions: int = 4, last: int = 6) -> list[str]:
+    """what a failed shared test file's output says about the failure, in output order: unittest's `FAIL: <case>` /
+    `ERROR: <case>` headers (the first `cases`), the last `exceptions` exception lines, and its last `last` non-blank
+    lines (2026-12-04: the last 6 lines of a unittest file are its summary, so a receipt said "exit 1" and named no
+    case)"""
+    rows = [ln for ln in out.splitlines() if ln.strip()]
+    keep = {i for i, ln in enumerate(rows) if UNITTEST_CASE.match(ln)}
+    keep = set(sorted(keep)[:cases])
+    keep |= set([i for i, ln in enumerate(rows) if EXCEPTION_LINE.match(ln)][-exceptions:])
+    keep |= set(range(max(0, len(rows) - last), len(rows)))
+    return [rows[i] for i in sorted(keep)]
+
+
 def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHARED_TEST_TIMEOUT,
                      setup: dict[str, list[str]] | None = None,
                      rustup: list[str] | None = None,
@@ -699,9 +716,8 @@ def run_shared_tests(repo: Path, law: Path, tests: list[str], timeout: int = SHA
             took[rel] = secs
             if code != 0:
                 failed.append(rel)
-                tail = [ln for ln in out.splitlines() if ln.strip()][-6:]
                 lines.append(f"{rel}: exit {code}")
-                lines.extend(f"  {ln}" for ln in tail)
+                lines.extend(f"  {ln}" for ln in failure_lines(out))
     if failed or timed_out:
         parts = []
         if failed:
@@ -839,7 +855,7 @@ def run_checks(repo: Path, name: str, law: Path, rev: str, tree: Path, private: 
             print(f"g11 self-check: shared-tests: {ln}")
     print(f"g11 self-check: shared-tests: exit {code}: {lines[-1]}")
     if code != 0:
-        for ln in lines[:-1][-12:]:
+        for ln in lines[:-1][-40:]:
             print(f"  {ln}")
     return codes
 

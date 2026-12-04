@@ -149,6 +149,21 @@ class Fixture(unittest.TestCase):
         return code, out.getvalue()
 
 
+class FailureLines(unittest.TestCase):
+    def test_cases_exceptions_and_the_end_in_output_order(self):
+        out = "x\nFAIL: test_a (m.T)\ntrace\nAssertionError: no\n" + "\n".join(f"n{i}" for i in range(20)) + "\nFAILED (failures=1)\n"
+        got = sc.failure_lines(out)
+        self.assertEqual(got[:2], ["FAIL: test_a (m.T)", "AssertionError: no"])
+        self.assertEqual(got[-1], "FAILED (failures=1)")
+        self.assertEqual(len(got), 8)
+
+    def test_a_short_output_is_kept_whole(self):
+        self.assertEqual(sc.failure_lines("a\n\nb\n"), ["a", "b"])
+
+    def test_empty_output_gives_nothing(self):
+        self.assertEqual(sc.failure_lines(""), [])
+
+
 class SelfCheck(Fixture):
     def test_all_four_run_against_the_pinned_checkout_and_pass(self):
         code, out, calls = self.run_check()
@@ -198,6 +213,25 @@ class SelfCheck(Fixture):
         self.shared_test(LAW_READING_TEST.replace("EXPECTED", self.rev))
         code, out, _ = self.run_check()
         self.assertEqual(code, 0, out)
+
+    def test_a_failed_unittest_file_names_its_failing_cases(self):
+        # a unittest file's last lines are only its summary: the failing case and its exception must still be shown
+        body = ("import unittest\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_alpha_case(self):\n        self.assertEqual(1, 2)\n"
+                "    def test_beta_case(self):\n        raise KeyError('beta-key')\n"
+                + "".join(f"    def test_c{i}_case(self):\n        self.assertEqual({i}, -1)\n" for i in range(8))
+                + "".join(f"    def test_ok_{i}(self):\n        print('noise line {i}')\n" for i in range(30))
+                + "if __name__ == '__main__':\n    unittest.main()\n")
+        self.shared_test(body)
+        self.commit_crate()
+        code, out, _ = self.run_check()
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^  +FAIL: test_alpha_case")
+        self.assertRegex(out, r"(?m)^  +ERROR: test_beta_case")
+        self.assertRegex(out, r"(?m)^  +AssertionError: 7 != -1")  # the last exception lines
+        self.assertRegex(out, r"(?m)^  +FAILED \(failures=9, errors=1\)")
+        # the file's lines (8 case headers, 4 exception lines, its last 6) are more than 12: none is cut by the report
 
     def test_a_shared_test_that_does_not_finish_is_a_finding(self):
         self.shared_test("import time\ntime.sleep(30)\n")
