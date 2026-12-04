@@ -84,7 +84,8 @@ repos = ["ALICE-Analytics", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-
 
 [[file]]
 path = "scripts/cargo_test_count.py"
-pending = { since = "2026-12-04", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "803c05bd63c4ae52440c34b3152ce8edf8141c98392e79cf9950b2f915d59721", owner = "ALICE-API", planned = "115e65f7a503de28cb5d004d5aecbf3170c8be31", variants = { "803c05bd63c4ae52440c34b3152ce8edf8141c98392e79cf9950b2f915d59721" = ["ALICE-API"], "absent" = ["ALICE-Law"] } }
+sha256 = "803c05bd63c4ae52440c34b3152ce8edf8141c98392e79cf9950b2f915d59721"
+source = { repo = "ALICE-API", rev = "7759151b33fe93f6ef7e201689a07e68dadcb849" }
 repos = ["ALICE-API", "ALICE-Law"]
 
 [[file]]
