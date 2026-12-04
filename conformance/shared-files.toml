@@ -83,6 +83,11 @@ source = { repo = "ALICE-DB", rev = "1e661f765b944c0a5b8b419bae8d39b61d9bc098" }
 repos = ["ALICE-Analytics", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-Physics", "ALICE-SDF", "ALICE-Sign", "ALICE-Sync", "ALICE-Zip"]
 
 [[file]]
+path = "scripts/cargo_test_count.py"
+pending = { since = "2026-12-04", exit = "the copies converge on one variant, or each differing repository is exempted with its reason", target = "803c05bd63c4ae52440c34b3152ce8edf8141c98392e79cf9950b2f915d59721", owner = "ALICE-API", variants = { "803c05bd63c4ae52440c34b3152ce8edf8141c98392e79cf9950b2f915d59721" = ["ALICE-API"], "absent" = ["ALICE-Law"] } }
+repos = ["ALICE-API", "ALICE-Law"]
+
+[[file]]
 path = "scripts/cargo_test_nonzero.sh"
 sha256 = "5fb96ebcdc776cf849e0d9cf7200bb98d07586158d21006f82cff422cc8bf4f7"
 source = { repo = "ALICE-LOL", rev = "60ce1b3e2ad01bf0e80f5d52f6259938faf11cf0" }

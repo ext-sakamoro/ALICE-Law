@@ -25,6 +25,11 @@ name = "ALICE-BLE"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
 [[holder]]
+name = "ALICE-Billing"
+why = "private; holds only the shared copies conformance/shared-files.toml has rows for (it compares them by path through its own scripts/shared_files.sh); it has no alice-law-conformance.toml"
+private = true
+
+[[holder]]
 name = "ALICE-Bridge"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
 
@@ -91,6 +96,16 @@ why = "holds only the shared copies conformance/shared-files.toml lists for it; 
 [[holder]]
 name = "ALICE-Navigation"
 why = "holds only the shared copies conformance/shared-files.toml lists for it; it has no alice-law-conformance.toml"
+
+[[holder]]
+name = "ALICE-PKI"
+why = "private; holds only the shared copies conformance/shared-files.toml has rows for (it compares them by path through its own scripts/shared_files.sh); it has no alice-law-conformance.toml"
+private = true
+
+[[holder]]
+name = "ALICE-Payment"
+why = "private; holds only the shared copies conformance/shared-files.toml has rows for (it compares them by path through its own scripts/shared_files.sh); it has no alice-law-conformance.toml"
+private = true
 
 [[holder]]
 name = "ALICE-Presence"
