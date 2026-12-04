@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests of scripts/audit_ignore_check.py and the baseline compare of scripts/audit_ignore_live.py."""
-import subprocess
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -10,6 +11,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_ignore_check as a  # noqa: E402
 import audit_ignore_live as live  # noqa: E402
+
+
+def quiet_main(argv: list[str]) -> int:
+    """run the check's main with its printed findings captured (a fixture's findings must not read as real ones)"""
+    with contextlib.redirect_stdout(io.StringIO()):
+        return a.main(argv)
 
 
 def wf(run: str) -> str:
@@ -50,15 +57,15 @@ class Flags(unittest.TestCase):
     def test_preflight_is_read_and_zero_files_is_exit_2(self):
         with tempfile.TemporaryDirectory() as d:
             r = Path(d)
-            self.assertEqual(a.main(["--repo", d]), 2)
+            self.assertEqual(quiet_main(["--repo", d]), 2)
             (r / "scripts").mkdir()
             (r / "scripts" / "preflight.sh").write_text("( cargo audit --deny yanked \\\n  --ignore RUSTSEC-2024-0436 )\n")
             found, n = a.check_repo(r)
             self.assertEqual((n, len(found)), (1, 1))
             self.assertTrue(found[0].startswith("preflight.sh:1:"))
-            self.assertEqual(a.main(["--repo", d]), 1)
+            self.assertEqual(quiet_main(["--repo", d]), 1)
             (r / "scripts" / "preflight.sh").write_text("( cargo audit --deny yanked )\n")
-            self.assertEqual(a.main(["--repo", d]), 0)
+            self.assertEqual(quiet_main(["--repo", d]), 0)
 
 
 class Baseline(unittest.TestCase):
