@@ -473,7 +473,7 @@ jobs:
         run: python3 scripts/shared_files_check.py --table conformance/shared-files.toml --fetch --no-base-table
 
       - name: Every listed repository's main carries each copy
-        run: python3 scripts/shared_files_check.py --table conformance/shared-files.toml --live --no-base-table --expect-copies 1760
+        run: python3 scripts/shared_files_check.py --table conformance/shared-files.toml --live --no-base-table --expect-copies 1758
 
       - name: The table is the generated one
         run: python3 scripts/gen_shared_files.py --table conformance/shared-files.toml --check --no-base-table --lock-file .github/workflows/conformance-live.yml
