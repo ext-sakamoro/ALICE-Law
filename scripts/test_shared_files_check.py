@@ -1636,6 +1636,37 @@ class FirstMove(Base):
         self.assertEqual(code, 1, out)
         self.assertIn("pending since 2026-10-21, after today", out)
 
+    def test_a_first_move_s_moved_from_planned_is_the_uniform_blob(self):
+        # moved_from.planned is the git blob of the uniform bytes: until the owner lands, live holds the owner's copy to
+        # that pair, so a moved_from naming another blob is red even though its sha256 matches
+        code, out = self.live(self.first())
+        self.assertNotIn("does not hold the target", out)
+        wrong = self.first(moved_from={"planned": sfc.git_blob(OTHER), "target": h(SHARED)})
+        code, out = self.live(wrong)
+        self.assertEqual(code, 1, out)
+        self.assertIn("main does not hold the target", out)
+
+    def test_a_first_move_that_changes_the_holders_is_named(self):
+        # one move is one change (2026-12-04): against a uniform base row, a first move whose holders differ gets the
+        # message gen_shared_files.py gives, not the "moved_from names ... not the base's planned id" fallthrough
+        grown = self.first(variants={h(SHARED): ["ALICE-A", "ALICE-B"], "absent": ["ALICE-C"]})
+        grown["repos"] = ["ALICE-A", "ALICE-B", "ALICE-C"]
+        self.t.write_text(self.w.table(grown), encoding="utf-8")
+        code, out = self.check("--base-table", str(self.base(self.w.uniform())))
+        self.assertEqual(code, 1, out)
+        self.assertIn("a first move changes the bytes only, not the holders (adds ALICE-C)", out)
+        self.assertNotIn("is not the base table's planned id", out)
+        # a dropped holder too
+        shrunk = self.first(variants={h(SHARED): ["ALICE-A"]})
+        shrunk["repos"] = ["ALICE-A"]
+        self.t.write_text(self.w.table(shrunk), encoding="utf-8")
+        code, out = self.check("--base-table", str(self.base(self.w.uniform())))
+        self.assertEqual(code, 1, out)
+        self.assertIn("(drops ALICE-B)", out)
+        # the same holders: the first move is accepted
+        self.t.write_text(self.w.table(self.first()), encoding="utf-8")
+        self.assertEqual(self.check("--base-table", str(self.base(self.w.uniform())))[0], 0)
+
     def test_a_first_move_is_re_rolled_from_the_same_bytes_on_the_same_date(self):
         # a wrong plan rolls forward in one commit: from the bytes the base moves from, the flag and the date kept
         v4 = SHARED + b"# v4\n"
@@ -1723,6 +1754,69 @@ class FirstMove(Base):
         code, out = self.check("--base-table", str(self.base(self.w.uniform(), self.new_file(v))))
         self.assertEqual(code, 1, out)
         self.assertIn("scripts/n.sh: planned to", out)
+
+
+class DefaultBase(Base):
+    """In an ALICE-Law checkout a table-level run compares with origin/main's table unless told otherwise (2026-12-04:
+    local runs without --base-table were green where CI, which passes the base, was red)"""
+
+    def law_checkout(self, base_text: str | None) -> Path:
+        d = self.t.parent
+        git("init", "-q", "-b", "main", cwd=d)
+        git("remote", "add", "origin", "git@github.com:someone/ALICE-Law.git", cwd=d)
+        if base_text is not None:
+            self.t.write_text(base_text, encoding="utf-8")
+            git("add", self.t.name, cwd=d)
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base", cwd=d)
+        git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=d)
+        return d
+
+    def test_a_law_checkout_compares_with_origin_main_s_table(self):
+        self.law_checkout(self.w.table(self.w.uniform()))
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.assertIn("base table: origin/main's shared-files.toml", out)
+        self.assertIn("the base table 0 (planned 0, unplanned 0)", out)
+        # a change that adds an unplanned pending row: red against the base, as in CI
+        self.t.write_text(self.w.table(self.w.pending()), encoding="utf-8")
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("1 unplanned pending rows, the base table has 0", out)
+        # the explicit opt-out compares without a base
+        code, out = self.check("--no-base-table")
+        self.assertNotIn("base table: origin/main", out)
+        self.assertNotIn("unplanned pending rows, the base table has", out)
+
+    def test_a_law_checkout_whose_origin_main_lacks_the_table_is_not_a_pass(self):
+        self.law_checkout(None)
+        self.t.write_text(self.w.table(self.w.uniform()), encoding="utf-8")
+        code, out = self.check()
+        self.assertEqual(code, 2, out)
+        self.assertIn("origin/main has no shared-files.toml", out)
+        self.assertEqual(self.check("--no-base-table")[0], 0)
+
+    def test_outside_a_law_checkout_nothing_changes(self):
+        self.t.write_text(self.w.table(self.w.pending()), encoding="utf-8")
+        code, out = self.check()
+        self.assertNotIn("base table:", out)
+        self.assertEqual(code, 0, out)
+        # a holder's checkout (another repository's origin) reads the table without a base, as before
+        d = self.t.parent
+        git("init", "-q", "-b", "main", cwd=d)
+        git("remote", "add", "origin", "git@github.com:someone/ALICE-Zip.git", cwd=d)
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x", cwd=d)
+        git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=d)
+        code, out = self.check()
+        self.assertNotIn("base table:", out)
+        self.assertEqual(code, 0, out)
+
+    def test_gen_check_reads_the_same_base(self):
+        import gen_shared_files as gen  # noqa: PLC0415
+        self.law_checkout(self.w.table(self.w.uniform()))
+        code, out = run(gen.main, ["--table", str(self.t), "--check"])
+        self.assertIn("base table: origin/main's shared-files.toml", out)
+        code, out = run(gen.main, ["--table", str(self.t), "--check", "--no-base-table"])
+        self.assertNotIn("base table:", out)
 
 
 class FieldClasses(unittest.TestCase):
