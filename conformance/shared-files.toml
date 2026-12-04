@@ -218,7 +218,7 @@ repos = ["ALICE-Analytics", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-
 
 [[file]]
 path = "scripts/id_move_check.py"
-pending = { since = "2026-12-02", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "d7caadacf35ceace385a67145c33921f83c9167762b9a759a827438b4bc7aa4d", owner = "ALICE-Analytics", planned = "249fad5d1aac5c3eb3fe77aa2a347d6bfe8f69c9", moved_from = { planned = "8996ca740fd6daab8a10b7079fad8fc3d2d35ddf", target = "378b32a5b72031c9d4bc986c627dd45c405fa37703103d7ab1ebec89c1a4f063" }, variants = { "378b32a5b72031c9d4bc986c627dd45c405fa37703103d7ab1ebec89c1a4f063" = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Presence", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"], "7e41e20e806d9025a5397e8492f93df061b94c5f15d230e37a7a48ddcb5f12a4" = ["ALICE-SDF"], "f1fdb8105f86290fdfe927fc9bf03286c1d23bfc3bc7805b2e475a9d28fd5dd1" = ["ALICE-Physics"] } }
+pending = { since = "2026-12-02", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "d7caadacf35ceace385a67145c33921f83c9167762b9a759a827438b4bc7aa4d", owner = "ALICE-Analytics", planned = "249fad5d1aac5c3eb3fe77aa2a347d6bfe8f69c9", moved_from = { planned = "8996ca740fd6daab8a10b7079fad8fc3d2d35ddf", target = "378b32a5b72031c9d4bc986c627dd45c405fa37703103d7ab1ebec89c1a4f063" }, variants = { "378b32a5b72031c9d4bc986c627dd45c405fa37703103d7ab1ebec89c1a4f063" = ["ALICE-Auth", "ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Presence", "ALICE-SDF", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"], "d7caadacf35ceace385a67145c33921f83c9167762b9a759a827438b4bc7aa4d" = ["ALICE-Analytics"], "f1fdb8105f86290fdfe927fc9bf03286c1d23bfc3bc7805b2e475a9d28fd5dd1" = ["ALICE-Physics"] } }
 repos = ["ALICE-Analytics", "ALICE-Auth", "ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-MQTT", "ALICE-OS-Keystore", "ALICE-Physics", "ALICE-Presence", "ALICE-SDF", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"]
 
 [[file]]
@@ -449,7 +449,7 @@ repos = ["ALICE-Analytics", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-
 
 [[file]]
 path = "scripts/test_id_move_check.py"
-pending = { since = "2026-12-02", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "2f614c85ccb5a0562a0761deb87eae47eb47d3ce2c9e6d08836e41a48b2fb88d", owner = "ALICE-Analytics", planned = "3a41e023cce7af363becb31b80f9e640f4d2aa64", moved_from = { planned = "a40cacbdd198664fec466fa6bb7a4c57c7d03eb8", target = "bfef03c5a0cb8d27dade1388b1fa062937a1c73e1c015314d3078edb6f156bc2" }, variants = { "65d01fb538994d467292b123f80216c3728dfaa22ae29004e5f309a7ce837d89" = ["ALICE-SDF"], "8edb0eaf19f49e3fa96eb5ca693eeda0ffa9fcc162499e0911a8201dadae3b55" = ["ALICE-Physics"], "bfef03c5a0cb8d27dade1388b1fa062937a1c73e1c015314d3078edb6f156bc2" = ["ALICE-Analytics", "ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"] } }
+pending = { since = "2026-12-02", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "2f614c85ccb5a0562a0761deb87eae47eb47d3ce2c9e6d08836e41a48b2fb88d", owner = "ALICE-Analytics", planned = "3a41e023cce7af363becb31b80f9e640f4d2aa64", moved_from = { planned = "a40cacbdd198664fec466fa6bb7a4c57c7d03eb8", target = "bfef03c5a0cb8d27dade1388b1fa062937a1c73e1c015314d3078edb6f156bc2" }, variants = { "2f614c85ccb5a0562a0761deb87eae47eb47d3ce2c9e6d08836e41a48b2fb88d" = ["ALICE-Analytics"], "8edb0eaf19f49e3fa96eb5ca693eeda0ffa9fcc162499e0911a8201dadae3b55" = ["ALICE-Physics"], "bfef03c5a0cb8d27dade1388b1fa062937a1c73e1c015314d3078edb6f156bc2" = ["ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-SDF", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"] } }
 repos = ["ALICE-Analytics", "ALICE-Cache", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-Physics", "ALICE-SDF", "ALICE-Sign", "ALICE-Signal", "ALICE-Streaming-Protocol", "ALICE-Sync", "ALICE-Zip"]
 
 [[file]]
@@ -556,9 +556,8 @@ repos = ["ALICE-Cloud-Gateway", "ALICE-Container", "ALICE-Identity", "ALICE-Kine
 
 [[file]]
 path = "scripts/test_tests_ran_evidence.py"
-sha256 = "fec567bc8dc79cbbe3a42107d2d90e606a7a404a37e164b5b8544ea79f117733"
-source = { repo = "ALICE-Law", rev = "d51c6150cc8cb053a9e58560b660346ee91a2984" }
-repos = ["ALICE-Law", "ALICE-Text"]
+pending = { since = "2026-12-04", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "fec567bc8dc79cbbe3a42107d2d90e606a7a404a37e164b5b8544ea79f117733", owner = "ALICE-Law", planned = "cbae39356dad7541094586b06da6eb41549fbdf7", variants = { "absent" = ["ALICE-LOL", "ALICE-Zip"], "fec567bc8dc79cbbe3a42107d2d90e606a7a404a37e164b5b8544ea79f117733" = ["ALICE-Law", "ALICE-Text"] } }
+repos = ["ALICE-LOL", "ALICE-Law", "ALICE-Text", "ALICE-Zip"]
 
 [[file]]
 path = "scripts/test_tracked_binaries.py"
@@ -608,15 +607,13 @@ repos = ["ALICE-Analytics", "ALICE-DB", "ALICE-DetMath", "ALICE-LOL", "ALICE-Law
 
 [[file]]
 path = "scripts/tests_ran_check.py"
-sha256 = "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7"
-source = { repo = "ALICE-Law", rev = "268a3e0a92cb471ae19234b36f02c2ba2c47deec" }
-repos = ["ALICE-Law", "ALICE-Text"]
+pending = { since = "2026-12-04", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7", owner = "ALICE-Law", planned = "e0efdfc874e448f25522a3d6a7494b19dddd89db", variants = { "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" = ["ALICE-Law", "ALICE-Text"], "absent" = ["ALICE-LOL", "ALICE-Zip"] } }
+repos = ["ALICE-LOL", "ALICE-Law", "ALICE-Text", "ALICE-Zip"]
 
 [[file]]
 path = "scripts/tests_ran_evidence.py"
-sha256 = "01001b330231bb68885184a330142ef352c828858ddc424159268ec49ee573f2"
-source = { repo = "ALICE-Law", rev = "d51c6150cc8cb053a9e58560b660346ee91a2984" }
-repos = ["ALICE-Law", "ALICE-Text"]
+pending = { since = "2026-12-04", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "01001b330231bb68885184a330142ef352c828858ddc424159268ec49ee573f2", owner = "ALICE-Law", planned = "60f06ac40db5dd55e8af3e3cad30b3fd2dcb99be", variants = { "01001b330231bb68885184a330142ef352c828858ddc424159268ec49ee573f2" = ["ALICE-Law", "ALICE-Text"], "absent" = ["ALICE-LOL", "ALICE-Zip"] } }
+repos = ["ALICE-LOL", "ALICE-Law", "ALICE-Text", "ALICE-Zip"]
 
 [[file]]
 path = "scripts/tracked_binaries.py"
