@@ -225,7 +225,7 @@ jobs:
   # file against conformance/audit-ignore-flags-baseline.toml, which only goes down (a new flag and a stale row are
   # red). An unreadable repository and 0 files read are red. Daily and by hand only.
   audit-ignore:
-    name: No public repository passes --ignore to cargo audit in its workflows or preflight (baseline only goes down)
+    name: No public repository passes --ignore to cargo audit (baseline only goes down)
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
