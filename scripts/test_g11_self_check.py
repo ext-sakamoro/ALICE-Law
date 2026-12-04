@@ -42,7 +42,7 @@ LAW_READING_TEST = ("import subprocess, sys\n"
 def with_origin(crate: Path) -> Path:
     """a bare origin for the crate (its main is what the no-panic check fetches); returns the origin"""
     origin = crate.parent / (crate.name + "-origin.git")
-    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True, env=ENV)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True, env=ENV)
     subprocess.run(["git", "-C", str(crate), "remote", "add", "origin", str(origin)], check=True, env=ENV)
     return origin
 
