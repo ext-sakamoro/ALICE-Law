@@ -7,8 +7,6 @@
 "ALICE-API/security-audit.yml" = 6
 "ALICE-Codec/preflight.sh" = 6
 "ALICE-Codec/security-audit.yml" = 6
-"ALICE-Compiler/preflight.sh" = 7
-"ALICE-Compiler/security-audit.yml" = 7
 "ALICE-Crypto/preflight.sh" = 7
 "ALICE-Crypto/security-audit.yml" = 7
 "ALICE-DB/preflight.sh" = 7
