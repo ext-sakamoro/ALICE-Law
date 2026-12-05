@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -105,6 +106,29 @@ class Core(unittest.TestCase):
         self.assertFalse(c.on_ci_branches("on:\n  workflow_dispatch:\njobs:\n"))
         for text in ("name: x\n  push:\n    branches: ['ci/**']\njobs:\n", "on:\n  push:\n    branches: ['ci/**']\n", ""):
             self.assertFalse(c.on_ci_branches(text), f"no on: ... jobs: block, no ci/** trigger: {text!r}")
+
+    def test_each_file_is_parsed_once_per_state(self):
+        """a check asks about every conformance file: the script and the modules it imports are parsed once, not once
+        per question (11,023 parses for 22 files put the ALICE-Law check over its CPU budget), and a changed file is
+        read again"""
+        mod = self.script("paths_mod.py", 'HOLDER = "conformance/a.toml"\n')
+        user = mod.parent / "user.py"
+        user.write_text("from paths_mod import HOLDER\nprint(HOLDER)\n", encoding="utf-8")
+        real, calls = c.ast.parse, []
+        def counting(*a, **k):
+            calls.append(1)
+            return real(*a, **k)
+        c._PARSED.clear()
+        with unittest.mock.patch.object(c.ast, "parse", counting):
+            for want in ("conformance/a.toml", "conformance/b.toml", "conformance/c.toml"):
+                c.names_path(user, want)
+            self.assertTrue(c.names_path(user, "conformance/a.toml"))
+            self.assertFalse(c.names_path(user, "conformance/b.toml"))
+            self.assertEqual(len(calls), 2, "user.py and paths_mod.py, once each")
+            mod.write_text('HOLDER = "conformance/b.toml"  # changed\n', encoding="utf-8")
+            self.assertTrue(c.names_path(user, "conformance/b.toml"), "a changed module is read again")
+            self.assertFalse(c.names_path(user, "conformance/a.toml"))
+            self.assertEqual(len(calls), 3)
 
     def test_a_script_that_does_not_parse_uses_nothing(self):
         self.assertEqual(c.python_strings("def (:\n"), [])

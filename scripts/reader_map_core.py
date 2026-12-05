@@ -140,21 +140,41 @@ def strings_in(tree: ast.AST) -> list[str]:
     return out
 
 
+# one parse per file per run: a check asks about every conformance file, and each question used to parse each script
+# and each module it imports again (11,023 parses for 22 files, 122 CPU s on ALICE-Law); keyed by the file's state, so
+# a file that changes is read again
+_PARSED: dict[tuple[str, int, int], tuple[ast.AST | None, list[str], list[tuple[set[str], list[str]]]]] = {}
+
+
+def parsed(module: Path) -> tuple[ast.AST | None, list[str], list[tuple[set[str], list[str]]]]:
+    """(syntax tree or None when it does not parse, [`python_strings`] of it, the module-level bindings as
+    (names, strings of the bound value)) of a Python file"""
+    st = module.stat()
+    key = (str(module.resolve()), st.st_mtime_ns, st.st_size)
+    if key not in _PARSED:
+        try:
+            tree = ast.parse(module.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            _PARSED[key] = (None, [], [])
+        else:
+            bindings = []
+            for n in tree.body:
+                if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None:
+                    targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+                    bindings.append(({t.id for t in targets if isinstance(t, ast.Name)}, strings_in(n.value)))
+            _PARSED[key] = (tree, strings_in(tree), bindings)
+    return _PARSED[key]
+
+
 def path_names(module: Path, want: str) -> set[str]:
     """the module-level names a scripts/ module binds to a value that uses the path `want`
     (`HOLDER_BASELINE = … / "conformance" / "holder-baseline.toml"`)"""
     if not module.is_file():
         return set()
-    try:
-        tree = ast.parse(module.read_text(encoding="utf-8", errors="replace"))
-    except SyntaxError:
-        return set()
-    found = set()
-    for n in tree.body:
-        if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None:
-            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
-            if any(token(want).search(v) for v in strings_in(n.value)):
-                found |= {t.id for t in targets if isinstance(t, ast.Name)}
+    found: set[str] = set()
+    for names, values in parsed(module)[2]:
+        if any(token(want).search(v) for v in values):
+            found |= names
     return found
 
 
@@ -181,12 +201,11 @@ def uses_imported_path(script: Path, tree: ast.AST, want: str) -> bool:
 def names_path(script: Path, want: str) -> bool:
     """whether `script` uses the path `want`: for Python, in a string value (not a comment or a docstring) or through
     a path name it imports; for a shell script, outside its comments"""
-    source = script.read_text(encoding="utf-8", errors="replace")
     if script.suffix == ".py":
-        if any(token(want).search(v) for v in python_strings(source)):
-            return True
-        try:
-            return uses_imported_path(script, ast.parse(source), want)
-        except SyntaxError:
+        tree, values, _ = parsed(script)
+        if tree is None:
             return False
-    return bool(token(want).search(without_shell_comments(source)))
+        if any(token(want).search(v) for v in values):
+            return True
+        return uses_imported_path(script, tree, want)
+    return bool(token(want).search(without_shell_comments(script.read_text(encoding="utf-8", errors="replace"))))
