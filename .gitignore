@@ -1,5 +1,4 @@
 target/
 __pycache__/
 # resolved in each run (the main branches, or their checkouts), never committed
-e2e/Cargo.lock
 e2e/.cargo/
