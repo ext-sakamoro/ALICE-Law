@@ -557,7 +557,8 @@ repos = ["ALICE-Cloud-Gateway", "ALICE-Container", "ALICE-Identity", "ALICE-Kine
 
 [[file]]
 path = "scripts/test_tests_ran_evidence.py"
-pending = { since = "2026-12-04", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "4d3fa8364e31c64d485771c9bee476d0e918cb8cbd2a32ecf4d2ab2942892e6f", owner = "ALICE-Law", planned = "76744d139b67648815cd55c0a088e2117352702d", moved_from = { planned = "cbae39356dad7541094586b06da6eb41549fbdf7", target = "fec567bc8dc79cbbe3a42107d2d90e606a7a404a37e164b5b8544ea79f117733" }, first_move = true, variants = { "fec567bc8dc79cbbe3a42107d2d90e606a7a404a37e164b5b8544ea79f117733" = ["ALICE-Law", "ALICE-Text"] } }
+sha256 = "4d3fa8364e31c64d485771c9bee476d0e918cb8cbd2a32ecf4d2ab2942892e6f"
+source = { repo = "ALICE-Law", rev = "2ab129cbb12b9fb1b37060fd6b2c9a038d7376a1" }
 repos = ["ALICE-Law", "ALICE-Text"]
 
 [[file]]
