@@ -46,7 +46,7 @@ dependencies = [
 [[package]]
 name = "alice-analytics"
 version = "0.7.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Analytics?branch=main#fd09b3e447107fb9a57750b8077b30fe696f9d6d"
+source = "git+https://github.com/ext-sakamoro/ALICE-Analytics?branch=main#420548ad1335e2364befdb04e768ea297e087eb7"
 dependencies = [
  "alice-det-math",
  "alice-zip",
@@ -56,7 +56,7 @@ dependencies = [
 [[package]]
 name = "alice-crypto"
 version = "0.7.1"
-source = "git+https://github.com/ext-sakamoro/ALICE-Crypto?branch=main#31583666d8efe63b02c712fd85986e032aead72e"
+source = "git+https://github.com/ext-sakamoro/ALICE-Crypto?branch=main#4a4e42664a2f3e78059eaac7f41571032f0c87ab"
 dependencies = [
  "aes-gcm",
  "blake3",
@@ -72,7 +72,7 @@ dependencies = [
 [[package]]
 name = "alice-db"
 version = "0.7.2"
-source = "git+https://github.com/ext-sakamoro/ALICE-DB?branch=main#f717243f9c4045be8df5748271cb231f948cc972"
+source = "git+https://github.com/ext-sakamoro/ALICE-DB?branch=main#a270b59cc48157358be8ed198738a909a9c97a44"
 dependencies = [
  "alice-det-math",
  "alice-serial",
@@ -94,7 +94,7 @@ dependencies = [
 [[package]]
 name = "alice-det-math"
 version = "0.6.1"
-source = "git+https://github.com/ext-sakamoro/ALICE-DetMath?branch=main#6269efc2280a74301c91139117d5d01a5eca60df"
+source = "git+https://github.com/ext-sakamoro/ALICE-DetMath?branch=main#61e1c66afcacc49a05c2707b79aec766a3008ab4"
 dependencies = [
  "bytemuck",
  "wide",
@@ -103,7 +103,7 @@ dependencies = [
 [[package]]
 name = "alice-edge"
 version = "0.5.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Edge?branch=main#f57d5172dac58704d99d2a756dd08d658cfb277b"
+source = "git+https://github.com/ext-sakamoro/ALICE-Edge?branch=main#6aa5cc4c1e218b04a48d8fbebed6b444cbc38f08"
 dependencies = [
  "alice-det-math",
  "alice-zip",
@@ -128,7 +128,7 @@ dependencies = [
 [[package]]
 name = "alice-lol"
 version = "0.5.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#f620a63d1a8357a0c99527a18cdf9638e892afd6"
+source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#98058a89b9aedba4fac7e49d89277663517d3b9f"
 dependencies = [
  "alice-det-math",
  "alice-lol-layout",
@@ -144,7 +144,7 @@ dependencies = [
 [[package]]
 name = "alice-lol-layout"
 version = "0.1.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#f620a63d1a8357a0c99527a18cdf9638e892afd6"
+source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#98058a89b9aedba4fac7e49d89277663517d3b9f"
 dependencies = [
  "sha2",
 ]
@@ -152,7 +152,7 @@ dependencies = [
 [[package]]
 name = "alice-lol-macro"
 version = "0.4.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#f620a63d1a8357a0c99527a18cdf9638e892afd6"
+source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#98058a89b9aedba4fac7e49d89277663517d3b9f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -161,16 +161,16 @@ dependencies = [
 
 [[package]]
 name = "alice-physics"
-version = "4.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Physics?branch=main#ef9217caee6593ea0296a2192e09b77c85d214b1"
+version = "5.0.0"
+source = "git+https://github.com/ext-sakamoro/ALICE-Physics?branch=main#365d45488970b44c0b6ba3ea71793dc5e0622341"
 dependencies = [
  "alice-physics-core",
 ]
 
 [[package]]
 name = "alice-physics-core"
-version = "4.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Physics?branch=main#ef9217caee6593ea0296a2192e09b77c85d214b1"
+version = "5.0.0"
+source = "git+https://github.com/ext-sakamoro/ALICE-Physics?branch=main#365d45488970b44c0b6ba3ea71793dc5e0622341"
 dependencies = [
  "alice-det-math",
  "sha2",
@@ -179,11 +179,12 @@ dependencies = [
 [[package]]
 name = "alice-sdf"
 version = "7.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-SDF?branch=main#bed9d564b6ff6c22b5568f7122f8af80b23b3f99"
+source = "git+https://github.com/ext-sakamoro/ALICE-SDF?branch=main#03f76eec63bba880f3f595eb3257f07d2169547a"
 dependencies = [
  "alice-det-math",
+ "alice-serial",
  "alice-zip",
- "bincode",
+ "arrayvec",
  "clap",
  "crc32fast",
  "glam",
@@ -199,12 +200,15 @@ dependencies = [
 [[package]]
 name = "alice-serial"
 version = "0.2.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Serial?branch=main#38f306c2a4fc49d2b89f61494a16f1d0b07dc609"
+source = "git+https://github.com/ext-sakamoro/ALICE-Serial?branch=main#7899261f6b291edaa2a881838475f7bb49806d94"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "alice-zip"
 version = "0.12.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Zip?branch=main#95ef35acd5ae33bc1dfceaf4d3b74925c50775a4"
+source = "git+https://github.com/ext-sakamoro/ALICE-Zip?branch=main#4d5acf2c2d94c1950a7ee724fcba8c95c283b3e8"
 dependencies = [
  "alice-det-math",
  "flate2",
@@ -278,26 +282,6 @@ name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
-
-[[package]]
-name = "bincode"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36eaf5d7b090263e8150820482d5d93cd964a81e4019913c972f4edcc6edb740"
-dependencies = [
- "bincode_derive",
- "serde",
- "unty",
-]
-
-[[package]]
-name = "bincode_derive"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf95709a440f45e986983918d0e8a1f30a9b1df04918fc828670606804ac3c09"
-dependencies = [
- "virtue",
-]
 
 [[package]]
 name = "bitflags"
@@ -1334,12 +1318,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "unty"
-version = "0.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
-
-[[package]]
 name = "utf8parse"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1360,12 +1338,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "virtue"
-version = "0.0.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "051eb1abcf10076295e815102942cc58f9d5e3b4560e46e53c21e8ff6f3af7b1"
 
 [[package]]
 name = "wasi"
