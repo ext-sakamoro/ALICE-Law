@@ -627,6 +627,28 @@ class Repo(Base):
         self.assertEqual(code, 1, out)
         self.assertIn("neither lists nor exempts", out)
 
+    def test_a_crate_the_table_never_names_for_the_canary_lock_passes_with_its_own_lock(self):
+        # 2026-12-06 (ALICE-Font): a lock in the canary directory of a crate the old per-repository row did not exempt
+        # was "a shared file the table neither lists nor exempts"; the own row covers every crate's lock, and a file
+        # beside it that a row lists for other crates is still checked
+        table = Path(__file__).resolve().parent.parent / "conformance" / "shared-files.toml"
+        row = [f for f in sfc.load_all(table.read_text(encoding="utf-8"))[1]
+               if f["path"] == "scripts/clippy-lib-canary/Cargo.lock"]
+        self.assertEqual(len(row), 1, "the table has no own row for scripts/clippy-lib-canary/Cargo.lock")
+        self.w.commit("ALICE-C", {"scripts/clippy-lib-canary/Cargo.lock": b"# the lock of ALICE-C\n",
+                                  "scripts/s.sh": SHARED})
+        beside = self.w.uniform(path="scripts/clippy-lib-canary/src/lib.rs", repos=["ALICE-A"])
+        code, out = self.crate("ALICE-C", self.w.table(row[0], self.w.uniform(repos=["ALICE-A", "ALICE-B", "ALICE-C"]),
+                                                       beside))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Cargo.lock", out.split("own paths")[1].split("\n", 1)[1])
+        self.w.commit("ALICE-C", {"scripts/clippy-lib-canary/src/lib.rs": b"// not the shared bytes\n"})
+        code, out = self.crate("ALICE-C", self.w.table(row[0], self.w.uniform(repos=["ALICE-A", "ALICE-B", "ALICE-C"]),
+                                                       beside))
+        self.assertEqual(code, 1, out)
+        self.assertIn("scripts/clippy-lib-canary/src/lib.rs: a shared file the table neither lists nor exempts for "
+                      "ALICE-C", out)
+
     def adopt(self, data: bytes):
         """ALICE-C (not listed for scripts/s.sh) holds it with `data`"""
         (self.w.work / "ALICE-C" / "scripts/s.sh").write_bytes(data)
@@ -1045,7 +1067,37 @@ class Live(Base):
         # a new own path is a reviewed table change: this list changes with it
         table = Path(__file__).resolve().parent.parent / "conformance" / "shared-files.toml"
         self.assertEqual(sfc.own_paths(table.read_text(encoding="utf-8")),
-                         [".github/workflows/ci.yml", "scripts/advisory_holds.toml", "scripts/preflight.sh"])
+                         [".github/workflows/ci.yml", "scripts/advisory_holds.toml",
+                          "scripts/clippy-lib-canary/Cargo.lock", "scripts/preflight.sh"])
+
+    def canary_lock_row(self) -> dict:
+        table = Path(__file__).resolve().parent.parent / "conformance" / "shared-files.toml"
+        rows = [f for f in sfc.load_all(table.read_text(encoding="utf-8"))[1]
+                if f["path"] == "scripts/clippy-lib-canary/Cargo.lock"]
+        self.assertEqual(len(rows), 1, "the table has no own row for scripts/clippy-lib-canary/Cargo.lock")
+        return rows[0]
+
+    def test_the_canary_lock_is_each_repositorys_own_and_only_that_path(self):
+        # 2026-12-06: the canary crate resolves its git dependencies against each repository's workspace, so its
+        # lock is the repository's own; the table's own row (read from the real table) covers that one path in every
+        # repository, and any other file under the canary directory is still a shared file to list
+        row = self.canary_lock_row()
+        lock = "scripts/clippy-lib-canary/Cargo.lock"
+        self.w.commit("ALICE-A", {lock: b"# lock A\n"})
+        self.w.commit("ALICE-B", {lock: b"# lock A\n"})
+        self.w.commit("ALICE-C", {lock: b"# lock C\n"})
+        self.t.write_text(self.w.table(row, self.w.uniform(exempt={"ALICE-C": "a different script of its own"})),
+                          encoding="utf-8")
+        code, out = self.live()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Cargo.lock", out.replace("own, not compared)", "").split("own paths")[0])
+        self.assertNotIn("neither lists nor exempts", out)
+        self.w.commit("ALICE-A", {"scripts/clippy-lib-canary/Cargo.toml": b"[package]\n"})
+        self.w.commit("ALICE-B", {"scripts/clippy-lib-canary/Cargo.toml": b"[package]\n"})
+        code, out = self.live()
+        self.assertEqual(code, 1, out)
+        self.assertIn("scripts/clippy-lib-canary/Cargo.toml: byte-identical in ALICE-A, ALICE-B but has no entry", out)
+        self.assertNotIn("Cargo.lock: byte-identical", out)
 
     def test_two_repositories_with_no_advisory_hold_left_are_not_a_shared_file(self):
         # 2026-11-17: ALICE-Kinematics and ALICE-Queue each removed their last hold, so their own

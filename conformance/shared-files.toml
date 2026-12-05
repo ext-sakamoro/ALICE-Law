@@ -138,8 +138,7 @@ repos = ["ALICE-LLM", "ALICE-SDF"]
 
 [[file]]
 path = "scripts/clippy-lib-canary/Cargo.lock"
-repos = []
-exempt = { "ALICE-LOL" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids", "ALICE-Physics" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids", "ALICE-SDF" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids", "ALICE-Sync" = "the lock of this repository's own canary crate, whose dependencies follow the forms this repository's clippy configuration forbids" }
+own = "the lock of each repository's own canary crate: its git dependencies resolve against that repository's workspace, so the lock is the repository's own and two repositories with the same resolution have the same bytes without sharing a file"
 
 [[file]]
 path = "scripts/clippy-lib-canary/LICENSE-Proprietary"
