@@ -9,6 +9,11 @@ path = "scripts/gen_db_fixture/Cargo.toml"
 reason = "frozen fixture writer: builds the stored DB fixture with alice-db 0.3.0 on alice-det-math 0.4.0 (exact =versions) and asserts the 0.4 arithmetic identifier, so the fixture keeps recording that older format"
 
 [[exempt]]
+repo = "ALICE-Edge"
+path = "scripts/gen_db_fixture/Cargo.lock"
+reason = "the lock of the frozen fixture writer: alice-db 0.3.0, alice-det-math 0.4.0 and alice-zip 0.9.0 (the version alice-db 0.3.0 resolves), from crates.io, so a rerun reproduces the fixture"
+
+[[exempt]]
 repo = "ALICE-Zip"
 path = "compat/v0_10_reader/Cargo.toml"
 reason = "compat reader for the 0.10 container format: links the published alice-zip =0.10.0 to read archives written by that release"
