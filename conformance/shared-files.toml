@@ -973,6 +973,5 @@ repos = ["ALICE-Analytics", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-
 
 [[file]]
 path = "tools/no-outer-fneg-of-fma/src/main.rs"
-sha256 = "f54245f2866ca1640ac506a62dda3039210a5f44ec1e511e57601566e2938257"
-source = { repo = "ALICE-Analytics", rev = "06d2e08a0ad61d30dc0d57ced624a20a9c6b1485" }
+pending = { since = "2026-12-07", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "d2bf3ef9a5c122ed3e47d5eea9f66f338363c625b3adcd707c68d259de4b0b32", owner = "ALICE-Analytics", planned = "64312c9ab4685d9a80785835d7e3283d5d97e9a0", moved_from = { planned = "57cc66719237713f8d8f31770a2e688d127016f7", target = "f54245f2866ca1640ac506a62dda3039210a5f44ec1e511e57601566e2938257" }, first_move = true, variants = { "f54245f2866ca1640ac506a62dda3039210a5f44ec1e511e57601566e2938257" = ["ALICE-Analytics", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-Physics", "ALICE-Sign", "ALICE-Sync", "ALICE-Zip"] } }
 repos = ["ALICE-Analytics", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-Physics", "ALICE-Sign", "ALICE-Sync", "ALICE-Zip"]
