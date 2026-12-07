@@ -1,0 +1,6 @@
+# path<TAB>sha256 of a line the push check would read as naming who decided or found something; the test fixtures below plant those shapes on purpose
+scripts/test_public_text_check.py	cd22fb602a7c808148cba95500db3e8111d3b21f3a4d7b9f58bf0a31ffe26a94
+scripts/test_public_text_check.py	64bd3e61a707aa2e8b11dedb9e7e6debbcf556e4648408193731372cd97fe070
+scripts/test_public_text_check.py	ae3ba8a84bf280567cb23911d51473ad9521f55d4496a9568fe863fccb6b522a
+scripts/test_public_text_check.py	fac04770010954f09849af61263a53f4b9b22060b402bf6f6e0253086d9f4e5b
+scripts/test_public_text_check.py	a861c791bf88f740e5701e925696f59293aac4b8b15a3b8f887cbef8237f4a58
