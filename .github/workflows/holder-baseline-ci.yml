@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: holder-baseline-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: holder-baseline-ci-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || (github.ref == 'refs/heads/main' && github.sha || github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:

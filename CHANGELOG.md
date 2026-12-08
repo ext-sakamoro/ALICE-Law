@@ -7,6 +7,9 @@ workflows are the interface, so changes to what they check are recorded here.
 
 ## [Unreleased]
 
+### Changed
+- 共有の `scripts/workflow_concurrency.py` と試験を表の行の target へ上げ、`scripts/workflow_tool_pins.py` と試験を同じく取る (dependency-consistency.yml と preflight.sh で走らせる)
+
 ### Security
 - 依存: alice-crypto を main 3158366 (0.7.1) に上げ、curve25519-dalek 4.1.3 (RUSTSEC-2026-0620) を 5.1.0 にした root と `e2e/` の alice-crypto は `default-features = false, features = ["std-base", "hash"]` (root は版の一致を見るためだけに引き、`e2e/` が使うのは `hash` だけ) x25519 は alice-db の `crypto` feature 経由で lock に残る (x25519-dalek 3.0.0)
 
@@ -423,6 +426,7 @@ workflows are the interface, so changes to what they check are recorded here.
 - `conformance/manifest-state.toml` と `conformance/pending-state.toml`、`conformance_roster_check.py` の `--write` / `--state` / `--pending` / `--strict` / `--state-drift-note` と pending の 3 日の規則、`land_law_state.py` の `--write` / `--today` crate の着地のたびに要った追いかけの commit と、着地済の entry が他の repository の着地を止める経路がなくなる
 
 ### Fixed
+- workflow の concurrency group: ci/** の branch で手動の run (workflow_dispatch) と push の run が同じ group を使い、受領の手順が起こす手動の run が同じ commit の push の run を取り消しうる 20 本の workflow で、手動の run を run id で別の group にした
 - `scripts/g11_self_check.py` の `shared-tests`: holder の CI は ALICE-Law を `--filter=blob:none` で clone するので、試験が読む ALICE-Law の url をその checkout に向けると古い版の blob を渡せず落ちた (`test_g11_table.py` が public-text-pin の版を読めない) partial clone なら試験の前に filter を外して `git fetch --refetch origin` で一度だけ全部取り、取れなければ not checked (exit 2) Self-check fixture は ALICE-Law を holder と同じ形 (blobless、commit に detached) で clone する
 - `scripts/g11_fixture_bump.py`: `--holder .` (相対 path) で写しの取得用の cache が `-sources/<repo>` になり git が option と読んで落ちた (path を絶対にする) manifest で別の pin (`.github/public-text-pin` など) を名指す行は、その pin が旧い rev と同じでも名前を変えない (その pin は動かない)
 - `scripts/test_shared_files.py` の移行先 (a78c2438): private mode の試験が `scripts/shared_files.sh` と pin を作業 copy から読み、eol の属性の無い repository の Windows の checkout では CRLF の写しが余計な finding になった commit した bytes を読む

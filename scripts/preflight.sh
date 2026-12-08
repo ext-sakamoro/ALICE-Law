@@ -64,6 +64,8 @@ python3 scripts/test_gen_law_readme_block.py
 python3 scripts/test_changed_paths.py
 python3 scripts/test_workflow_concurrency.py
 python3 scripts/workflow_concurrency.py
+python3 scripts/test_workflow_tool_pins.py
+python3 scripts/workflow_tool_pins.py
 python3 scripts/test_workflow_pipefail.py
 python3 scripts/workflow_pipefail.py
 python3 scripts/test_check_pipe_grep_q.py

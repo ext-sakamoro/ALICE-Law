@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: toolchain-pin-ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: toolchain-pin-ci-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || (github.ref == 'refs/heads/main' && github.sha || github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
