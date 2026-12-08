@@ -274,6 +274,34 @@ class Verdict(unittest.TestCase):
         self.assertEqual(len(f), 1, f)
         self.assertIn("every test was ignored", f[0])
 
+    def test_a_wasm_bindgen_no_tests_line_is_a_zero_test_block(self):
+        # ALICE-Zip run 47962331865 (job Browser entry): the lib has no tests; under wasm-bindgen-test-runner its
+        # binary prints only `no tests to run!`, no `running N tests` / `test result:` block
+        lines = ["##[group]Run cargo test --target wasm32-unknown-unknown",
+                 "     Running unittests src/lib.rs (target/wasm32-unknown-unknown/debug/deps/p-1.wasm)",
+                 "no tests to run!",
+                 "     Running tests/a.rs (target/wasm32-unknown-unknown/debug/deps/a-1.wasm)",
+                 "running 2 tests",
+                 "test result: ok. 2 passed; 0 failed; 0 ignored"]
+        f, _ = self.verdict(package(self.root, ["a"]), self.gh("x", "UNKNOWN STEP", lines))
+        # the step pairs (without the rule it is unpairable: 2 Running lines, 1 block) and the lib reads as a run
+        # of 0 tests that ended ok
+        self.assertEqual(f, [])
+        runs, _, unpairable = trc.read_runs(self.gh("x", "UNKNOWN STEP", lines))
+        self.assertEqual(unpairable, [])
+        self.assertEqual([(r.path, r.count, r.ok) for r in runs], [("src/lib.rs", 0, True), ("tests/a.rs", 2, True)])
+        # inside an open block the line is a child's output, not a block of its own
+        inner = lines[:2] + ["running 1 test", "no tests to run!", "test result: ok. 1 passed; 0 failed"] + lines[3:]
+        f, _ = self.verdict(package(self.root, ["a"]), self.gh("x", "UNKNOWN STEP", inner))
+        self.assertEqual(f, [])
+        # the plain (local) reading takes it too
+        f, _ = self.verdict(package(self.root, ["a"]), "\n".join(lines[1:]) + "\n" + LIB)
+        self.assertEqual(f, [])
+        runs, _, _ = trc.read_runs("\n".join(lines[1:]) + "\n")
+        self.assertEqual([(r.path, r.count, r.ok) for r in runs], [("src/lib.rs", 0, True), ("tests/a.rs", 2, True)])
+        runs, _, _ = trc.read_runs("\n".join(inner[1:]) + "\n")
+        self.assertEqual([(r.path, r.count, r.ok) for r in runs], [("src/lib.rs", 1, True), ("tests/a.rs", 2, True)])
+
     def test_a_child_libtest_inside_a_block_is_not_a_block_of_its_own(self):
         # ALICE-Text run 46916318029: the lib's test re-executes the test binary; the child's block sits inside the
         # lib's `running 239 tests` block, then the next target follows

@@ -610,7 +610,7 @@ repos = ["ALICE-Analytics", "ALICE-DB", "ALICE-DetMath", "ALICE-LOL", "ALICE-Law
 
 [[file]]
 path = "scripts/tests_ran_check.py"
-pending = { since = "2026-12-08", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "ef33378a2358c8336a5d6e4834340cc4af57c18dea5c0c30f9ca84cede92c96e", owner = "ALICE-Law", planned = "b9ab2fd1ee547ec8871d9983f4c23c14294810c3", moved_from = { planned = "e0efdfc874e448f25522a3d6a7494b19dddd89db", target = "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" }, first_move = true, variants = { "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" = ["ALICE-Law", "ALICE-Text"] } }
+pending = { since = "2026-12-08", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "aaeea7357fcad68fdb0634a26a099953e9144f907dac8943a4c999121c9ffa93", owner = "ALICE-Law", planned = "02716578fd3d530a5ad66bf3568d101d0068579c", moved_from = { planned = "e0efdfc874e448f25522a3d6a7494b19dddd89db", target = "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" }, first_move = true, variants = { "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" = ["ALICE-Law", "ALICE-Text"] } }
 repos = ["ALICE-Law", "ALICE-Text"]
 
 [[file]]

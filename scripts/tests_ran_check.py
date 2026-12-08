@@ -56,6 +56,10 @@ RUNNING = re.compile(r"\bRunning (unittests )?(\S+\.rs) \(")
 SECTION_END = re.compile(r"\bDoc-tests ")
 COUNT = re.compile(r"\brunning (\d+) tests?\b")
 RESULT = re.compile(r"\btest result: (ok|FAILED)\.")
+# wasm-bindgen-test-runner prints this alone, and no `running N tests` / `test result:` block, for a test binary
+# with no tests (ALICE-Zip run 47962331865, `cargo test --target wasm32-unknown-unknown`: the lib's unittests):
+# it is that binary's block, 0 tests that ran ok
+NO_TESTS = re.compile(r"(?:^|\s)no tests to run!\s*$")
 # a runner that starts a test binary itself (not through cargo, so no `Running` line: a frozen-script binary run under
 # faketime) prints this line, alone, before it; the binary's own `test result: ok. N passed` (N > 0) that follows it,
 # before the next marker or `Running` line, is that target's run
@@ -300,6 +304,9 @@ def read_runs_paired(gh: list, no_harness: frozenset[str]) -> tuple[list[Run], s
                     blocks.append(blk)
                 stack.append(blk)
                 continue
+            if not stack and NO_TESTS.search(line):
+                blocks.append(Run("", count=0, ok=True))
+                continue
             r = RESULT.search(line)
             if r:
                 if stack:
@@ -349,6 +356,9 @@ def read_runs_positional(lines: list[str]) -> tuple[list[Run], set[str]]:
         if f:
             failed.add(f.group(1))
         if cur is None:
+            continue
+        if cur.count is None and NO_TESTS.search(line):
+            cur.count, cur.ok = 0, True
             continue
         c = COUNT.search(line)
         if c and cur.count is None:
