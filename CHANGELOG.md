@@ -8,6 +8,7 @@ workflows are the interface, so changes to what they check are recorded here.
 ## [Unreleased]
 
 ### Changed
+- 共有 file の表: `scripts/tests_ran_check.py` の行を次の bytes (b9ab2fd1) への planned に置く (ALICE-Law が先に取り、ALICE-Text が追う) id_move_check の 2 行の variants を各 main の現状に合わせる
 - 共有 file の表: `scripts/workflow_concurrency.py` / `scripts/test_workflow_concurrency.py` / `scripts/workflow_tool_pins.py` / `scripts/test_workflow_tool_pins.py` の 4 行を uniform に戻す (表の 7 repository の main が target と同じ bytes になった、planned/ の 4 件を外し count lock 1756)
 - 共有の `scripts/workflow_concurrency.py` と試験を表の行の target へ上げ、`scripts/workflow_tool_pins.py` と試験を同じく取る (dependency-consistency.yml と preflight.sh で走らせる)
 
