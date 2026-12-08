@@ -7,6 +7,9 @@ workflows are the interface, so changes to what they check are recorded here.
 
 ## [Unreleased]
 
+### Changed
+- 共有の `scripts/workflow_concurrency.py` と試験を表の行の target へ上げ、`scripts/workflow_tool_pins.py` と試験を同じく取る (dependency-consistency.yml と preflight.sh で走らせる) workflow の concurrency group は手動の run (workflow_dispatch) を run id で別の group にし、同じ commit の push の run を取り消さない
+
 ### Security
 - 依存: alice-crypto を main 3158366 (0.7.1) に上げ、curve25519-dalek 4.1.3 (RUSTSEC-2026-0620) を 5.1.0 にした root と `e2e/` の alice-crypto は `default-features = false, features = ["std-base", "hash"]` (root は版の一致を見るためだけに引き、`e2e/` が使うのは `hash` だけ) x25519 は alice-db の `crypto` feature 経由で lock に残る (x25519-dalek 3.0.0)
 

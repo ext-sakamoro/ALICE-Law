@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dependency-consistency-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: dependency-consistency-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || (github.ref == 'refs/heads/main' && github.sha || github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -207,6 +207,11 @@ jobs:
         run: |
           python3 scripts/test_workflow_concurrency.py
           python3 scripts/workflow_concurrency.py
+
+      - name: Every installed cargo tool has an exact version (shared with the crates' CI)
+        run: |
+          python3 scripts/test_workflow_tool_pins.py
+          python3 scripts/workflow_tool_pins.py
 
       - name: Every step that pipes runs with pipefail (shared with the crates' CI)
         run: |
