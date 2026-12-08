@@ -53,7 +53,7 @@ class Verdict(unittest.TestCase):
         self.tmp.cleanup()
 
     def verdict(self, meta: dict, *logs: str):
-        return trc.check(trc.targets_from_metadata(meta), list(logs))
+        return trc.check(trc.targets_from_metadata(meta), list(logs), trc.no_harness_paths(meta))
 
     def test_every_target_ran(self):
         f, _ = self.verdict(package(self.root, ["a", "b"]), LIB + ran("tests/a.rs", 3) + ran("tests/b.rs", 1))
@@ -338,6 +338,100 @@ class Verdict(unittest.TestCase):
         f, notes = self.verdict(meta, log)
         self.assertEqual(f, [])
         self.assertTrue(any("tests/h.rs: harness = false" in n for n in notes), notes)
+
+    def test_a_harness_false_bench_running_line_takes_no_block_when_pairing(self):
+        # ALICE-Physics bench-gate: `cargo bench --bench instruction_counts`, a `[[bench]] harness = false` target, prints
+        # cargo's Running line and its own runner's report, never a `running N tests` block
+        extra = '\n[[bench]]\nname = "ic"\npath = "benches/ic.rs"\nharness = false\n'
+        meta = package(self.root, ["a"], extra)
+        meta["packages"][0]["targets"].append(
+            {"name": "ic", "kind": ["bench"], "src_path": str(self.root / "benches" / "ic.rs")})
+        log = self.gh("bench", "Measure", [
+            "     Running benches/ic.rs (target/release/deps/ic-1)",
+            "ic::group::case Instructions: 1234",
+        ]) + self.gh("test", "Test", [
+            "     Running tests/a.rs (target/debug/deps/a-1)",
+            "running 2 tests",
+            "test result: ok. 2 passed; 0 failed",
+        ])
+        f, _ = self.verdict(meta, log)
+        self.assertEqual(f, [])
+        # a bench with the default harness still prints a block and pairs with it; without the block it is unpairable
+        meta2 = package(self.root, ["a"])
+        meta2["packages"][0]["targets"].append(
+            {"name": "ic", "kind": ["bench"], "src_path": str(self.root / "benches" / "ic.rs")})
+        f2, _ = self.verdict(meta2, log)
+        self.assertTrue(any(x.startswith("bench / Measure #0: 1 Running") for x in f2), f2)
+
+    def test_harness_false_is_read_for_lib_bin_and_example_targets_too(self):
+        extra = ('\n[lib]\nharness = false\n[[bin]]\nname = "tool"\npath = "src/main.rs"\nharness = false\n'
+                 '[[example]]\nname = "demo"\ntest = true\nharness = false\n')
+        meta = package(self.root, [], extra)
+        meta["packages"][0]["targets"] += [
+            {"name": "tool", "kind": ["bin"], "src_path": str(self.root / "src" / "main.rs")},
+            {"name": "demo", "kind": ["example"], "src_path": str(self.root / "examples" / "demo.rs")}]
+        self.assertEqual(trc.no_harness_paths(meta) >= {"src/lib.rs", "src/main.rs", "examples/demo.rs"}, True,
+                         trc.no_harness_paths(meta))
+        # a target named like a harness = false one of another kind is not taken for it
+        meta3 = package(self.root, [], '\n[[bench]]\nname = "x"\nharness = false\n')
+        meta3["packages"][0]["targets"].append(
+            {"name": "x", "kind": ["test"], "src_path": str(self.root / "tests" / "x.rs")})
+        self.assertNotIn("tests/x.rs", trc.no_harness_paths(meta3))
+
+    def kat(self, lines: list[str], step: str = "Run the frozen script") -> list[str]:
+        # a frozen-script binary run directly under faketime, so cargo prints no Running line
+        meta = package(self.root, ["kat_session", "a"])
+        log = self.gh("kat", step, ["##[group]Run set -o pipefail", "  run-kat.sh", "##[endgroup]"] + lines)
+        log += self.gh("test", "Test", ["     Running tests/a.rs (target/debug/deps/a-1)", "running 1 test",
+                                        "test result: ok. 1 passed; 0 failed"])
+        f, _ = self.verdict(meta, log)
+        return f
+
+    def test_a_tests_ran_marker_with_a_passing_result_is_a_run_of_its_target(self):
+        f = self.kat(["tests-ran: tests/kat_session.rs", "running 3 tests", "test kat::a ... ok",
+                      "test result: ok. 3 passed; 0 failed; 0 ignored"])
+        self.assertEqual(f, [])
+        # the plain (one pipe) reading takes it too
+        meta = package(self.root, ["kat_session"])
+        f, _ = self.verdict(meta, "tests-ran: tests/kat_session.rs\nrunning 3 tests\n"
+                                  "test result: ok. 3 passed; 0 failed; 0 ignored\n")
+        self.assertEqual(f, [])
+
+    def test_a_tests_ran_marker_with_no_result_line_fails(self):
+        f = self.kat(["tests-ran: tests/kat_session.rs", "thread 'main' panicked"])
+        self.assertTrue(any("tests-ran: tests/kat_session.rs" in x and "N > 0" in x for x in f), f)
+        self.assertTrue(any(x.startswith("tests/kat_session.rs: never ran") for x in f), f)
+
+    def test_a_tests_ran_marker_whose_result_passed_none_fails(self):
+        f = self.kat(["tests-ran: tests/kat_session.rs", "running 0 tests",
+                      "test result: ok. 0 passed; 0 failed; 0 ignored"])
+        self.assertTrue(any("tests-ran: tests/kat_session.rs" in x and "N > 0" in x for x in f), f)
+        f = self.kat(["tests-ran: tests/kat_session.rs", "running 3 tests",
+                      "test result: FAILED. 2 passed; 1 failed; 0 ignored"])
+        self.assertTrue(any("tests-ran: tests/kat_session.rs" in x for x in f), f)
+
+    def test_a_tests_ran_marker_naming_no_test_target_fails(self):
+        f = self.kat(["tests-ran: tests/nope.rs", "running 3 tests",
+                      "test result: ok. 3 passed; 0 failed; 0 ignored"])
+        self.assertTrue(any("tests-ran: tests/nope.rs" in x and "no test target" in x for x in f), f)
+
+    def test_a_tests_ran_marker_takes_only_the_result_before_the_next_marker_or_running_line(self):
+        # the result after a cargo Running line is that target's, not the marker's
+        f = self.kat(["tests-ran: tests/kat_session.rs",
+                      "     Running tests/a.rs (target/debug/deps/a-1)", "running 1 test",
+                      "test result: ok. 1 passed; 0 failed"])
+        self.assertTrue(any("tests-ran: tests/kat_session.rs" in x for x in f), f)
+        f = self.kat(["tests-ran: tests/kat_session.rs", "tests-ran: tests/a.rs", "running 3 tests",
+                      "test result: ok. 3 passed; 0 failed; 0 ignored"])
+        self.assertTrue(any("tests-ran: tests/kat_session.rs" in x for x in f), f)
+
+    def test_a_tests_ran_marker_in_the_step_command_text_is_not_read(self):
+        # the lines between `##[group]Run` and `##[endgroup]` are the command GitHub echoes, not output
+        meta = package(self.root, ["kat_session"])
+        log = self.gh("kat", "Run", ["##[group]Run cat <<EOF", "tests-ran: tests/kat_session.rs",
+                                     "test result: ok. 3 passed; 0 failed", "##[endgroup]"])
+        f, _ = self.verdict(meta, log)
+        self.assertFalse(f == [], f)
 
     def test_a_binary_that_panics_mid_run_has_no_ok_result(self):
         for log in (self.gh("test", "Test", ["     Running tests/a.rs (target/debug/deps/a-1)", "running 2 tests",

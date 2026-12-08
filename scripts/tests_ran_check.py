@@ -12,6 +12,13 @@ directories under tests/ do not). Each target must appear in some log as
 followed by `running N tests` with N > 0 and `test result: ok`. A target with `harness = false`
 prints no `running N tests`; its evidence is the `Running` line and no
 "error: test failed, to rerun pass `--test <name>`" for it, and it is marked so in the output.
+Any other target with `harness = false` in its manifest (`[lib]`, `[[bin]]`, `[[bench]]`, `[[example]]`) is not
+required to run, but its `Running` line (`cargo bench` of a `[[bench]] harness = false`) takes no block either.
+
+A runner that starts a test binary itself, not through cargo, prints `tests-ran: <file>.rs` alone on a line
+before it; the first `test result:` after the marker, before the next marker or `Running` line, must be `ok`
+with N > 0 passed and is that target's run. A marker with no such line, or naming no test target, is a failure.
+In a GitHub log a marker inside the step's echoed command (`##[group]Run` to `##[endgroup]`) is not read.
 
 Fails (exit 1) on: a target with no `Running` line in any log, a target whose every run had
 0 tests (a feature-gated file built empty), a harness target with no `test result: ok`, a failed
@@ -49,6 +56,11 @@ RUNNING = re.compile(r"\bRunning (unittests )?(\S+\.rs) \(")
 SECTION_END = re.compile(r"\bDoc-tests ")
 COUNT = re.compile(r"\brunning (\d+) tests?\b")
 RESULT = re.compile(r"\btest result: (ok|FAILED)\.")
+# a runner that starts a test binary itself (not through cargo, so no `Running` line: a frozen-script binary run under
+# faketime) prints this line, alone, before it; the binary's own `test result: ok. N passed` (N > 0) that follows it,
+# before the next marker or `Running` line, is that target's run
+MARKER = re.compile(r"^tests-ran: (\S+\.rs)\s*$")
+GH_END = re.compile(r"^##\[endgroup\]")
 PASSED = re.compile(r"\b(\d+) passed\b")
 FAILED_N = re.compile(r"\b(\d+) failed\b")
 IGNORED_N = re.compile(r"\b(\d+) ignored\b")
@@ -82,6 +94,7 @@ class Run:
     count: int | None = None
     ok: bool = False
     executed: int = 0        # passed + failed of its `test result:` line (ignored tests are counted, not run)
+    marked: bool = False     # read from a `tests-ran:` marker, not from a cargo Running line
 
 
 def _norm(p: str) -> str:
@@ -124,6 +137,105 @@ def targets_from_metadata(meta: dict) -> list[Target]:
     return out
 
 
+# the manifest section that sets `harness` for each kind cargo metadata names a target with
+SECTION_OF_KIND = {"bin": "bin", "test": "test", "bench": "bench", "example": "example"}
+
+
+def _section(kinds: list[str]) -> str:
+    """the manifest section of a target from its cargo metadata kinds: every library kind (lib, rlib, cdylib,
+    proc-macro, ...) is `[lib]`"""
+    for k in kinds:
+        if k in SECTION_OF_KIND:
+            return SECTION_OF_KIND[k]
+    return "lib"
+
+
+def no_harness_paths(meta: dict) -> frozenset[str]:
+    """the paths (as cargo may print them) of every target, of any kind, with `harness = false` in its manifest:
+    `[lib]`, `[[bin]]`, `[[test]]`, `[[bench]]` and `[[example]]`; cargo prints a `Running` line for each it runs
+    (`cargo bench` runs a `[[bench]]`, `cargo test --examples` an example with `test = true`) and such a binary
+    prints its own report, never a `running N tests` block, so its line must not wait for one when pairing (an
+    ALICE-Physics `[[bench]] harness = false` read as a harness target left its bench steps unpairable)"""
+    root = PurePosixPath(_norm(meta["workspace_root"]))
+    members = set(meta.get("workspace_members") or [])
+    out: set[str] = set()
+    for pkg in meta["packages"]:
+        if members and pkg["id"] not in members:
+            continue
+        manifest = Path(pkg["manifest_path"])
+        pkg_dir = PurePosixPath(_norm(str(manifest.parent)))
+        try:
+            data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError):
+            continue  # no manifest to read: no target is taken as harness = false (the stricter reading)
+        off: set[tuple[str, str | None]] = set()
+        lib = data.get("lib")
+        if isinstance(lib, dict) and lib.get("harness") is False:
+            off.add(("lib", None))
+        for section in SECTION_OF_KIND.values():
+            for t in data.get(section, []):
+                if isinstance(t, dict) and t.get("harness") is False and "name" in t:
+                    off.add((section, t["name"]))
+        for t in pkg["targets"]:
+            section = _section(t["kind"])
+            if (section, None if section == "lib" else t["name"]) not in off:
+                continue
+            src = PurePosixPath(_norm(t["src_path"]))
+            for base in (root, pkg_dir):
+                try:
+                    out.add(str(src.relative_to(base)))
+                except ValueError:
+                    pass
+            out.add(str(src))
+    return frozenset(out)
+
+
+def take_marked(body: list[str], gh: bool) -> tuple[list[Run], list[str], list[str]]:
+    """(runs, findings, the other lines): each `tests-ran: <file>.rs` marker line with the lines after it up to the
+    next marker or cargo `Running` line; the first `test result:` there must be ok with N > 0 passed, else a finding
+    and no run. In a GitHub log the lines from `##[group]Run` to `##[endgroup]` are the command the runner echoes,
+    not output, so a marker there is not read (a marker is what the runner printed, never the command's text)"""
+    runs: list[Run] = []
+    findings: list[str] = []
+    rest: list[str] = []
+    cur: tuple[str, list[str]] | None = None
+    in_cmd = False
+
+    def close() -> None:
+        if cur is None:
+            return
+        path, window = cur
+        res = next((x for x in window if RESULT.search(x)), None)
+        passed = PASSED.search(res) if res else None
+        if res is None or RESULT.search(res).group(1) != "ok" or not passed or int(passed.group(1)) == 0:
+            findings.append(f"tests-ran: {path}: no `test result: ok. N passed` with N > 0 after the marker "
+                            "(before the next marker or Running line)")
+            return
+        runs.append(Run(path, count=result_count(res), ok=True,
+                        executed=sum(int(m.group(1)) for m in (PASSED.search(res), FAILED_N.search(res)) if m),
+                        marked=True))
+
+    for line in body:
+        if gh and GH_STEP.match(line):
+            in_cmd = True
+        elif gh and GH_END.match(line):
+            in_cmd = False
+        m = None if in_cmd else MARKER.match(line)
+        if m:
+            close()
+            cur = (_norm(m.group(1)), [])
+            continue
+        if cur is not None and RUNNING.search(line):
+            close()
+            cur = None
+        if cur is not None:
+            cur[1].append(line)
+        else:
+            rest.append(line)
+    close()
+    return runs, findings, rest
+
+
 def read_runs(text: str, no_harness: frozenset[str] = frozenset()) -> tuple[list[Run], set[str], list[str]]:
     """(runs, targets named by `error: test failed, to rerun pass --test`, unpairable steps)
 
@@ -136,8 +248,9 @@ def read_runs(text: str, no_harness: frozenset[str] = frozenset()) -> tuple[list
     gh = [GH_LINE.match(x) for x in lines]
     if lines and sum(1 for m in gh if m) * 2 > len(lines):
         return read_runs_paired(gh, no_harness)
+    marked, marker_findings, lines = take_marked(lines, gh=False)
     runs, failed = read_runs_positional(lines)
-    return runs, failed, []
+    return marked + runs, failed, marker_findings
 
 
 def read_runs_paired(gh: list, no_harness: frozenset[str]) -> tuple[list[Run], set[str], list[str]]:
@@ -155,6 +268,9 @@ def read_runs_paired(gh: list, no_harness: frozenset[str]) -> tuple[list[Run], s
     failed: set[str] = set()
     unpairable: list[str] = []
     for (job, step, n), body in steps.items():
+        marked, marker_findings, body = take_marked(body, gh=True)
+        runs += marked
+        unpairable += [f"{job} / {step} #{n}: {x}" for x in marker_findings]
         events: list[Run | None] = []   # a Run per harness target's Running line, None for Doc-tests
         blocks: list[Run] = []          # the top-level blocks: (count, ok, executed) carried on a placeholder Run
         stack: list[Run] = []           # open `running N tests` blocks; a test binary may run a child libtest
@@ -246,17 +362,24 @@ def read_runs_positional(lines: list[str]) -> tuple[list[Run], set[str]]:
     return runs, failed
 
 
-def check(targets: list[Target], logs: list[str]) -> tuple[list[str], list[str]]:
-    """(findings, notes): an empty findings list means every target ran"""
+def check(targets: list[Target], logs: list[str],
+          other_no_harness: frozenset[str] = frozenset()) -> tuple[list[str], list[str]]:
+    """(findings, notes): an empty findings list means every target ran; `other_no_harness` are the paths of
+    harness = false targets that are not test targets ([`no_harness_paths`]): they are not required to run, but
+    their `Running` lines take no block when a log is paired"""
     runs: list[Run] = []
     failed: set[str] = set()
-    no_harness = frozenset(p for t in targets if not t.harness for p in t.paths)
+    no_harness = frozenset(p for t in targets if not t.harness for p in t.paths) | other_no_harness
     findings, notes = [], []
     for text in logs:
         r, f, unpairable = read_runs(text, no_harness)
         runs += r
         failed |= f
         findings += unpairable
+    known = {p for t in targets for p in t.paths}
+    for r in runs:
+        if r.marked and r.path not in known:
+            findings.append(f"tests-ran: {r.path}: the marker names no test target (cargo metadata lists none there)")
     if not runs and not findings:
         return ["no `Running <file>.rs` line in the logs: nothing was read"], notes
     for t in sorted(targets, key=lambda t: t.name):
@@ -359,7 +482,7 @@ def main(argv: list[str] | None = None) -> int:
         except OSError as e:
             print(f"tests_ran_check: cannot read log {p}: {e}", file=sys.stderr)
             return 1
-    findings, notes = check(targets, logs)
+    findings, notes = check(targets, logs, no_harness_paths(meta))
     for n in notes:
         print(f"  {n}")
     for f in findings:
