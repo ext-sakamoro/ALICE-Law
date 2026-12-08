@@ -8,6 +8,7 @@ workflows are the interface, so changes to what they check are recorded here.
 ## [Unreleased]
 
 ### Security
+- 共有の道具 `tools/no-outer-fneg-of-fma/Cargo.lock`: rustix を 1.1.5 から 1.1.6 へ (RUSTSEC-2026-0486) 表の行を planned に置き、各 repository は次の pin の版上げで写しを取る
 - 依存: alice-crypto を main 3158366 (0.7.1) に上げ、curve25519-dalek 4.1.3 (RUSTSEC-2026-0620) を 5.1.0 にした root と `e2e/` の alice-crypto は `default-features = false, features = ["std-base", "hash"]` (root は版の一致を見るためだけに引き、`e2e/` が使うのは `hash` だけ) x25519 は alice-db の `crypto` feature 経由で lock に残る (x25519-dalek 3.0.0)
 
 ### Added
