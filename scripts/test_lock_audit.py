@@ -194,13 +194,95 @@ class LockAudit(unittest.TestCase):
         self.assertIn("found: Cargo.lock: RUSTSEC-2099-0001 badcrate 1.0.0", out)
         self.assertIn("found: Cargo.lock: RUSTSEC-2099-0010 oldcrate 0.1.0 (unmaintained)", out)
 
+    def test_a_permanent_ignore_accepts_only_in_its_own_lockfile(self):
+        self.put("Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put("canary/Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = [\n  "RUSTSEC-2099-0001",  # in canary/Cargo.lock '
+                                      'permanent: the canary keeps the crate on purpose\n]\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("found: Cargo.lock: RUSTSEC-2099-0001 badcrate 1.0.0 (accepted only in canary/Cargo.lock)", out)
+        self.assertNotIn("found: canary/Cargo.lock", out)
+        self.assertIn("1 findings", out)
+
+    def test_a_permanent_ignore_alone_in_its_lockfile_passes_and_has_no_day(self):
+        self.put("Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put("canary/Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = ["RUSTSEC-2099-0001"]  # in canary/Cargo.lock '
+                                      'permanent: the canary keeps the crate on purpose\n')
+        rc, out = self.run_check("--today", "2099-12-31")
+        self.assertEqual(rc, 0, out)
+
+    def test_a_permanent_ignore_on_an_untracked_or_clean_lockfile_is_a_finding(self):
+        self.put("Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put("canary/Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = [\n  "RUSTSEC-2099-0001",  # in gone/Cargo.lock '
+                                      'permanent: a lockfile that is not tracked\n  "RUSTSEC-2099-0010",  # in '
+                                      'canary/Cargo.lock permanent: clean lockfile\n  "RUSTSEC-2099-0011",  # in '
+                                      'canary/Cargo.lock permanent:\n]\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ignore RUSTSEC-2099-0001 names gone/Cargo.lock, which the repository does not track", out)
+        self.assertIn("ignore RUSTSEC-2099-0010 in canary/Cargo.lock matches no advisory where it applies", out)
+        self.assertIn("ignore RUSTSEC-2099-0011 has no `# until YYYY-MM-DD: <reason>`", out)  # (no reason)
+    def test_a_dated_ignore_scoped_to_one_lockfile_does_not_accept_in_another(self):
+        self.put("Cargo.lock", lock(("oldcrate", "0.1.0")))
+        self.put("ex/Cargo.lock", lock(("oldcrate", "0.1.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = ["RUSTSEC-2099-0010"]  # in ex/Cargo.lock until '
+                                      '2027-01-01: no patched version, comes in through the example only\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("found: Cargo.lock: RUSTSEC-2099-0010 oldcrate 0.1.0 (unmaintained) (accepted only in "
+                      "ex/Cargo.lock)", out)
+        self.assertNotIn("found: ex/Cargo.lock", out)
+        self.assertIn("1 findings", out)
+
+    def test_a_dated_scoped_ignore_expires_and_a_permanent_one_needs_a_lockfile(self):
+        self.put("Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put("ex/Cargo.lock", lock(("oldcrate", "0.1.0"), ("badcrate", "1.0.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = [\n  "RUSTSEC-2099-0010",  # in ex/Cargo.lock until '
+                                      '2026-12-08: old\n  "RUSTSEC-2099-0001",  # permanent: no lockfile named\n]\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ignore RUSTSEC-2099-0010 is past its day 2026-12-08", out)
+        self.assertIn("found: ex/Cargo.lock: RUSTSEC-2099-0010 oldcrate 0.1.0 (unmaintained)", out)
+        self.assertIn("ignore RUSTSEC-2099-0001 has no `# until YYYY-MM-DD: <reason>`", out)
+        self.assertIn("found: ex/Cargo.lock: RUSTSEC-2099-0001 badcrate 1.0.0", out)
+    def test_one_advisory_can_carry_a_line_per_lockfile(self):
+        self.put("Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put("canary/Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put("ex/Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = [\n  "RUSTSEC-2099-0001",  # in canary/Cargo.lock '
+                                      'permanent: the canary keeps it\n  "RUSTSEC-2099-0001",  # in ex/Cargo.lock until '
+                                      '2026-12-31: the example only\n]\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("found: Cargo.lock: RUSTSEC-2099-0001 badcrate 1.0.0 (accepted only in canary/Cargo.lock, "
+                      "ex/Cargo.lock)", out)
+        self.assertIn("1 findings", out)
+        rc, out = self.run_check("--today", "2027-01-01")  # (the dated line expired, the permanent one stands)
+        self.assertIn("found: ex/Cargo.lock: RUSTSEC-2099-0001 badcrate 1.0.0 (accepted only in canary/Cargo.lock)",
+                      out)
+        self.assertNotIn("found: canary/Cargo.lock", out)
+
+    def test_each_line_of_an_advisory_must_accept_something(self):
+        self.put("Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put("canary/Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put("ex/Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = [\n  "RUSTSEC-2099-0001",  # in canary/Cargo.lock '
+                                      'permanent: the canary keeps it\n  "RUSTSEC-2099-0001",  # in ex/Cargo.lock until '
+                                      '2026-12-31: gone from the example\n]\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ignore RUSTSEC-2099-0001 in ex/Cargo.lock matches no advisory where it applies", out)
+        self.assertIn("1 findings", out)
 
 class Defaults(unittest.TestCase):
     def test_the_default_database_is_the_advisory_db_of_cargo_home(self):
         old = os.environ.get("CARGO_HOME")
         try:
             os.environ["CARGO_HOME"] = "/x/home"
-            self.assertEqual(la.default_db(), "/x/home/advisory-db")
+            self.assertEqual(la.default_db(), str(Path("/x/home") / "advisory-db"))  # (the platform's separator)
             del os.environ["CARGO_HOME"]
             self.assertEqual(la.default_db(), str(Path.home() / ".cargo" / "advisory-db"))
         finally:
