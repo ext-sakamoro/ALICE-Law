@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""RustSec advisories in every Cargo.lock a repository tracks, not only the root one.
+
+    lock_audit.py [--repo DIR] [--db DIR --no-fetch] [--today YYYY-MM-DD] [--cargo-audit PATH]
+
+A security workflow that runs `cargo audit` at the repository root reads the root Cargo.lock only; the lockfiles of
+examples, bindings, fuzz targets and tools beside it are never read (2026-12: the examples / bindings lockfiles of two
+repositories carried an advisory crate no scan saw). This lists every tracked file named Cargo.lock
+(`git ls-files`, so a lockfile the repository does not commit is not read) and runs `cargo audit --file <lock> --json`
+on each, from an empty directory, so the tool applies no ignore of its own; the ignores are applied here.
+
+Ignores: the `ignore` list of the repository's `.cargo/audit.toml` (the one place cargo audit's accepted advisories
+are kept; a `--ignore` flag on a command line is scripts/audit_ignore_check.py's finding). Each id in it must carry,
+on its own line, a comment `# until YYYY-MM-DD: <reason>`; an id without one, an id past its day, and an id no
+lockfile reports (it accepts nothing) are findings. An ignored advisory applies to every lockfile.
+
+Fails (exit 1) on: an advisory in any lockfile that no valid ignore accepts, whether a vulnerability or an
+informational `unmaintained` / `unsound` notice (cargo audit reports those as warnings and exits 0 on them; cargo deny
+reads only the root lockfile, so a notice in another lockfile was read by nothing); a lockfile cargo audit read 0
+crates from, or whose output is not its JSON report; any ignore finding above. Exit 2 when the repository tracks no
+Cargo.lock (nothing was compared). The other warnings (yanked, notice) are printed and do not fail. Prints one line per
+lockfile and a summary.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+FAILING_WARNINGS = ("unmaintained", "unsound")
+UNTIL = re.compile(r'"(RUSTSEC-\d{4}-\d{4})"\s*[,\]]?\s*#\s*until\s+(\d{4}-\d{2}-\d{2})\s*:\s*(\S.*)$')
+
+
+def tracked_locks(repo: Path) -> list[str]:
+    r = subprocess.run(["git", "-C", str(repo), "ls-files", "-z", "--", "Cargo.lock", "*/Cargo.lock"],
+                       capture_output=True, check=True)
+    return sorted({p for p in r.stdout.decode("utf-8").split("\0") if p and p.rsplit("/", 1)[-1] == "Cargo.lock"})
+
+
+def ignores(repo: Path, today: datetime.date) -> tuple[dict[str, str], list[str]]:
+    """({id: until} of the valid ignores, findings) of .cargo/audit.toml"""
+    cfg = repo / ".cargo" / "audit.toml"
+    if not cfg.is_file():
+        return {}, []
+    text = cfg.read_text(encoding="utf-8")
+    try:
+        ids = tomllib.loads(text).get("advisories", {}).get("ignore", [])
+    except tomllib.TOMLDecodeError as e:
+        return {}, [f".cargo/audit.toml: not TOML ({e})"]
+    dated = {}
+    for line in text.splitlines():
+        m = UNTIL.search(line)
+        if m:
+            dated[m[1]] = (m[2], m[3])
+    out, findings = {}, []
+    for i in ids:
+        if i not in dated:
+            findings.append(f".cargo/audit.toml: ignore {i} has no `# until YYYY-MM-DD: <reason>` on its line")
+            continue
+        until, _reason = dated[i]
+        try:
+            day = datetime.date.fromisoformat(until)
+        except ValueError:
+            findings.append(f".cargo/audit.toml: ignore {i} has the day {until!r}, not a date")
+            continue
+        if today > day:
+            findings.append(f".cargo/audit.toml: ignore {i} is past its day {until}: fix the dependency or renew it")
+            continue
+        out[i] = until
+    return out, findings
+
+
+def audit(cargo_audit: str, lock: Path, db: str | None, no_fetch: bool) -> tuple[dict | None, str]:
+    cmd = [cargo_audit, "audit", "--file", str(lock), "--json"]
+    if db:
+        cmd += ["--db", db]
+    if no_fetch:
+        cmd.append("--no-fetch")
+    with tempfile.TemporaryDirectory() as empty:  # (no .cargo/audit.toml of the repository is applied by the tool)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", cwd=empty)
+    try:
+        return json.loads(r.stdout), ""
+    except ValueError:
+        return None, (r.stderr.strip() or r.stdout.strip())[-400:] or f"exit {r.returncode}, no output"
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--db", help="the advisory database directory (cargo audit --db)")
+    ap.add_argument("--no-fetch", action="store_true", help="do not fetch the database (cargo audit --no-fetch)")
+    ap.add_argument("--today", help="the day ignores are read at (YYYY-MM-DD, default today in UTC)")
+    ap.add_argument("--cargo-audit", default="cargo", help="the cargo that runs `audit` (default: cargo)")
+    a = ap.parse_args(argv)
+    repo = Path(a.repo).resolve()
+    today = (datetime.date.fromisoformat(a.today) if a.today
+             else datetime.datetime.now(datetime.timezone.utc).date())
+    locks = tracked_locks(repo)
+    if not locks:
+        print(f"lock audit: {repo.name} tracks no Cargo.lock (nothing compared)", file=sys.stderr)
+        return 2
+    accepted, findings = ignores(repo, today)
+    used: set[str] = set()
+    crates = 0
+    for rel in locks:
+        report, err = audit(a.cargo_audit, repo / rel, a.db, a.no_fetch)
+        if report is None:
+            findings.append(f"{rel}: cargo audit gave no report: {err}")
+            continue
+        n = int((report.get("lockfile") or {}).get("dependency-count") or 0)
+        crates += n
+        if n == 0:
+            findings.append(f"{rel}: cargo audit read 0 crates")
+        vulns = list((report.get("vulnerabilities") or {}).get("list") or [])
+        warnings = report.get("warnings") or {}
+        for kind in FAILING_WARNINGS:
+            vulns += [w for w in warnings.get(kind) or [] if w.get("advisory")]
+        open_ = []
+        for v in vulns:
+            adv, pkg = v.get("advisory") or {}, v.get("package") or {}
+            if adv.get("id") in accepted:
+                used.add(adv["id"])
+                continue
+            kind = "" if "kind" not in v else f" ({v['kind']})"
+            open_.append(f"{adv.get('id')} {pkg.get('name')} {pkg.get('version')}{kind}")
+        for item in open_:
+            findings.append(f"{rel}: {item}")
+        warns = sorted(f"{kind} {w.get('package', {}).get('name')}" for kind, ws in warnings.items()
+                       if kind not in FAILING_WARNINGS for w in ws)
+        print(f"{rel}: {n} crates, {len(open_)} advisories" + (f" (notes: {', '.join(warns)})" if warns else ""))
+    for i in sorted(set(accepted) - used):
+        findings.append(f".cargo/audit.toml: ignore {i} matches no advisory in any lockfile (it accepts nothing)")
+    for f in findings:
+        print(f"found: {f}")
+    print(f"lock audit: {len(locks)} lockfiles, {crates} crates, {len(findings)} findings")
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

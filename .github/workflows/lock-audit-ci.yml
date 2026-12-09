@@ -1,0 +1,48 @@
+# RustSec advisories in every Cargo.lock this repository tracks: the checker's tests, then this repository
+#
+# scripts/lock_audit.py runs `cargo audit --file` on each tracked Cargo.lock (the root one and the tools' ones), applies
+# the dated ignores of .cargo/audit.toml, and fails on an advisory, a lockfile read as 0 crates, or no lockfile at all.
+# The weekly run reads the same lockfiles against the advisory database as it is that day.
+
+name: Lock audit (ci)
+
+on:
+  # also on demand, so a run can be had at a commit whose own push did not touch the paths below
+  workflow_dispatch:
+  push:
+    branches: ["ci/**"]
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lock-audit-ci-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || (github.ref == 'refs/heads/main' && github.sha || github.ref) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  lock-audit:
+    name: Lock audit (tests, then every tracked Cargo.lock)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v5.0.0
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: "3.14"
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2 # v2.90.2
+        with:
+          tool: cargo-audit@0.22.2
+          fallback: none
+
+      - name: Test the lock audit (the real cargo-audit on a fixture database; a missing tool fails here)
+        env:
+          LOCK_AUDIT_REQUIRE_TOOL: "1"
+        run: python3 scripts/quiet_tests.py scripts/test_lock_audit.py
+
+      - name: Every tracked Cargo.lock of this repository
+        run: python3 scripts/lock_audit.py --repo .
