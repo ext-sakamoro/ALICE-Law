@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""lock_audit.py on throwaway repositories with a fixture advisory database (no network): the real cargo audit reads
+the lockfiles; without it these tests skip, and with LOCK_AUDIT_REQUIRE_TOOL=1 (the security job) they fail"""
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lock_audit as la  # noqa: E402
+
+GIT_ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t"}
+ADVISORY = """```toml
+[advisory]
+id = "RUSTSEC-2099-0001"
+package = "badcrate"
+date = "2099-01-01"
+
+[versions]
+patched = [">= 1.0.1"]
+```
+
+# a fixture advisory
+
+fixture
+"""
+
+
+def lock(*pkgs: tuple[str, str]) -> str:
+    body = "".join(f'\n[[package]]\nname = "{n}"\nversion = "{v}"\n'
+                   f'source = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "{"0" * 64}"\n'
+                   for n, v in pkgs)
+    return "version = 4\n" + body
+
+
+def git(d: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(d), *args], check=True, capture_output=True, env=GIT_ENV)
+
+
+HAVE = shutil.which("cargo-audit") is not None
+
+
+@unittest.skipUnless(HAVE or os.environ.get("LOCK_AUDIT_REQUIRE_TOOL") == "1", "cargo-audit is not installed")
+class LockAudit(unittest.TestCase):
+    def setUp(self):
+        self.assertTrue(HAVE, "cargo-audit is required here (LOCK_AUDIT_REQUIRE_TOOL=1) and not installed")
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.root = Path(t.name)
+        self.db = self.root / "db"
+        (self.db / "crates" / "badcrate").mkdir(parents=True)
+        (self.db / "crates" / "badcrate" / "RUSTSEC-2099-0001.md").write_text(ADVISORY)
+        git(self.db, "init", "-q", "-b", "main")
+        git(self.db, "add", "-A")
+        git(self.db, "commit", "-qm", "db")
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+
+    def put(self, rel: str, text: str, track: bool = True) -> None:
+        p = self.repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+        if track:
+            git(self.repo, "add", rel)
+
+    def run_check(self, *extra: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            rc = la.main(["--repo", str(self.repo), "--db", str(self.db), "--no-fetch", "--today", "2026-12-09",
+                          *extra])
+        return rc, out.getvalue()
+
+    def test_an_advisory_in_a_sub_lockfile_is_a_finding_the_root_scan_alone_misses(self):
+        self.put("Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put("examples/viewer/Cargo.lock", lock(("goodcrate", "2.0.0"), ("badcrate", "1.0.0")))
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("found: examples/viewer/Cargo.lock: RUSTSEC-2099-0001 badcrate 1.0.0", out)
+        self.assertIn("Cargo.lock: 1 crates, 0 advisories", out)
+        self.assertIn("lock audit: 2 lockfiles, 3 crates, 1 findings", out)
+
+    def test_clean_lockfiles_pass_and_print_what_was_read(self):
+        self.put("Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put("fuzz/Cargo.lock", lock(("badcrate", "1.0.1")))  # (patched)
+        rc, out = self.run_check()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("lock audit: 2 lockfiles, 2 crates, 0 findings", out)
+
+    def test_an_untracked_lockfile_is_not_read(self):
+        self.put("Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put("target/x/Cargo.lock", lock(("badcrate", "1.0.0")), track=False)
+        rc, out = self.run_check()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("lock audit: 1 lockfiles", out)
+
+    def test_no_tracked_lockfile_compares_nothing_and_fails(self):
+        self.put("README.md", "x\n")
+        rc, out = self.run_check()
+        self.assertEqual(rc, 2, out)
+        self.assertIn("tracks no Cargo.lock", out)
+
+    def test_a_lockfile_with_no_crates_is_a_finding(self):
+        self.put("Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put("tools/t/Cargo.lock", "version = 4\n")
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("found: tools/t/Cargo.lock: cargo audit read 0 crates", out)
+
+    def test_a_lockfile_cargo_audit_cannot_read_is_a_finding(self):
+        self.put("Cargo.lock", lock(("goodcrate", "2.0.0")))
+        self.put("b/Cargo.lock", "this is not a lockfile [[[\n")
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("found: b/Cargo.lock: cargo audit gave no report", out)
+
+    def test_a_dated_ignore_with_a_reason_accepts_the_advisory_in_every_lockfile(self):
+        self.put("Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put("sub/Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = [\n  "RUSTSEC-2099-0001",  # until 2026-12-31: fixed '
+                                      'upstream in 1.0.1, bump pending\n]\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 0, out)
+        # (the repository's config is not what accepted it: the tool runs from an empty directory)
+        self.assertIn("Cargo.lock: 1 crates, 0 advisories", out)
+
+    def test_an_ignore_past_its_day_without_a_date_or_unused_is_a_finding(self):
+        self.put("Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = [\n  "RUSTSEC-2099-0001",  # until 2026-12-08: old\n'
+                                      '  "RUSTSEC-2099-0002",\n  "RUSTSEC-2099-0003",  # until 2027-01-01: nothing\n]\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("ignore RUSTSEC-2099-0001 is past its day 2026-12-08", out)
+        self.assertIn("found: Cargo.lock: RUSTSEC-2099-0001 badcrate 1.0.0", out)  # (an expired ignore accepts nothing)
+        self.assertIn("ignore RUSTSEC-2099-0002 has no `# until YYYY-MM-DD: <reason>`", out)
+        self.assertIn("ignore RUSTSEC-2099-0003 matches no advisory in any lockfile", out)
+
+    def test_the_last_day_of_an_ignore_still_accepts(self):
+        self.put("Cargo.lock", lock(("badcrate", "1.0.0")))
+        self.put(".cargo/audit.toml", '[advisories]\nignore = ["RUSTSEC-2099-0001"]  # until 2026-12-09: last day\n')
+        rc, out = self.run_check()
+        self.assertEqual(rc, 0, out)
+
+
+if __name__ == "__main__":
+    unittest.main()
