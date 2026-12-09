@@ -2,6 +2,4 @@
 # an id past its day or matched by no tracked Cargo.lock.
 
 [advisories]
-ignore = [
-  "RUSTSEC-2025-0141",  # until 2027-03-09: bincode 2.0.1 unmaintained, no patched version; reached only through alice-sdf, which keeps it for its file format
-]
+ignore = []

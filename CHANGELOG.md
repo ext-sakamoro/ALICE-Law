@@ -11,10 +11,14 @@ workflows are the interface, so changes to what they check are recorded here.
 - `scripts/public_text_check.py` の `PENDING_ALLOWED`: 持ち主の main にまだ無い行の許可を、その行を持つ commit (40 桁) と最終日と組で置く 行を持つ commit が履歴に無く最終日を過ぎていない間は 0 行でも通り (`pending allow entries waiting for their line` を出す)、行が数どおりにあれば通る 数が 0 でも自分の数でもない時、行を持つ commit が履歴にあるのに 0 行の時、最終日を過ぎた時 (行があっても ALLOWED へ移すまで) は finding `--today` で読む日を渡せる 許可と許される行を別々の repository で着地する順番の行き詰まり (許可を先に入れると live の照合が『何も許さない』、行を先に入れると持ち主の push が止まる) を解く 最初の行は ALICE-Font の `tools/real-font-join/web/thread.js` 1 行 (ブラウザの background thread を作る Web API の constructor、最終日 2026-12-23)
 
 ### Changed
+- 依存: Cargo.lock を `cargo update -p alice-lol -p alice-sdf -p alice-serial` で作り直す (alice-lol f620a63d → 8f773b2e、alice-sdf bed9d564 → eedaf96b、alice-serial 38f306c2 → 24d68eec、同じ git source で alice-analytics fd09b3e4 → d71237f6 / alice-det-math 6269efc2 → 53f43408 / alice-zip 95ef35ac → 5cd38e0d も動く、alice-physics は 4.0.0 ef9217ca から 5.0.0 f5d93c14 (他の消費者と同じ commit、`--precise`)) alice-sdf main は bincode 2 を外して alice-serial の bincode1 を使うので bincode 2.0.1 / bincode_derive / unty / virtue が lock から消える alice-serial は alice-sdf main が要る `serde` feature のために同時に上げる (0.2.0 の 38f306c2 には無い)
 - `scripts/tests_ran_check.py`: wasm-bindgen-test-runner が test の無い binary について `no tests to run!` だけを出す形 (`running N tests` / `test result:` の block が無い) を、その target の 0 件で ok の 1 block として読む これまでは Running 行と block の数が合わず step 全体が読めなかった
 - 共有 file の表: `scripts/tests_ran_check.py` の行を次の bytes (02716578) への planned に置く (ALICE-Law が先に取り、ALICE-Text が追う) id_move_check の 2 行の variants を各 main の現状に合わせる
 - 共有 file の表: `scripts/workflow_concurrency.py` / `scripts/test_workflow_concurrency.py` / `scripts/workflow_tool_pins.py` / `scripts/test_workflow_tool_pins.py` の 4 行を uniform に戻す (表の 7 repository の main が target と同じ bytes になった、planned/ の 4 件を外し count lock 1756)
 - 共有の `scripts/workflow_concurrency.py` と試験を表の行の target へ上げ、`scripts/workflow_tool_pins.py` と試験を同じく取る (dependency-consistency.yml と preflight.sh で走らせる)
+
+### Removed
+- `.cargo/audit.toml`: RUSTSEC-2025-0141 (bincode 2.0.1) の期限付き受け入れを外す (lock に bincode が無くなった、`scripts/lock_audit.py` は 3 lockfile 179 crate で 0 findings)
 
 ### Security
 - 依存: serde / serde_core / serde_derive を 1.0.229 (取り下げ) から 1.0.230 へ (root の lock の 3 行だけ)
