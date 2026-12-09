@@ -437,6 +437,11 @@ def private_names(line: str) -> list[str]:
 # check (a new mention under a prefix, a removed one, or a mistyped entry).
 # keyed by repo_key(<repository name>)
 ALLOWED: dict[str, dict[str, int]] = {
+    "fb09d73b9bfc6373a4ce153098227c59a9bcf56dbef9b000147a6fa95b811a8f": {
+        # the browser's Web Worker API constructor, in the one shared module that starts the background
+        # thread for the page and the phone page (tools/real-font-join/web/thread.js only)
+        "a909d62ec55f6fc9377d3f709c1ee1d2bc9018d32ee38a23b3d3544496682db3": 1,
+    },
     "38e19ab81bc34c0b638d4f0fa92e95d030e127bb8897517fe70ba91c5227e5b5": {
         "k:cc090235a548fcfc00389b0e8152eda22c1846bdff8ed4ace6c5e9e838cff0fb": 4,
     },

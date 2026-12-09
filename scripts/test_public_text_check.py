@@ -507,6 +507,39 @@ class AllowSkillWord(Base):
         self.assertIn("allows 3 lines", out)
 
 
+class AllowFontThreadModule(Base):
+    """the shipped entry of one repository: the Web API constructor in its one shared module passes at
+    its count, and the same word in any other file of that repository, or a second line, is a finding"""
+
+    LINE = "const t = new " + "Wor" + "ker('./background.js', { type: 'module' });\n"  # split: this file stays clean
+    NAME = "ALICE-" + "Font"
+    PATH = "tools/real-font-join/web/thread.js"
+
+    def test_the_constructor_in_its_module_passes(self):
+        commit(self.repo, {self.PATH: self.LINE})
+        code, out = run(self.repo, "--repo-name", self.NAME, "--tree")
+        self.assertEqual(code, 0, out)
+
+    def test_the_same_line_in_another_file_is_a_finding(self):
+        other = "tools/real-font-join/web/index.html"
+        commit(self.repo, {self.PATH: self.LINE, other: self.LINE})
+        code, out = run(self.repo, "--repo-name", self.NAME, "--tree")
+        self.assertEqual(code, 1, out)
+        self.assertIn(other + ":1: agent process", out)
+
+    def test_a_second_line_in_the_module_is_a_finding(self):
+        commit(self.repo, {self.PATH: self.LINE * 2})
+        code, out = run(self.repo, "--repo-name", self.NAME, "--tree")
+        self.assertEqual(code, 1, out)
+        self.assertIn("allows 2 lines", out)
+
+    def test_another_repository_is_not_allowed(self):
+        commit(self.repo, {self.PATH: self.LINE})
+        code, out = run(self.repo, "--repo-name", "ALICE-" + "Physics", "--tree")
+        self.assertEqual(code, 1, out)
+        self.assertIn(self.PATH + ":1: agent process", out)
+
+
 class AllowNoDevice(Base):
     """a device's model name is never allowed by an entry of ALLOWED (only by class, for a linter's one file)"""
 

@@ -8,12 +8,14 @@ workflows are the interface, so changes to what they check are recorded here.
 ## [Unreleased]
 
 ### Changed
+- `scripts/public_text_check.py` の `ALLOWED`: ALICE-Font の `tools/real-font-join/web/thread.js` 1 行 (ブラウザの background thread を作る Web API の constructor) を (path, 語) の hash で許す 同じ語が Font の他の file にある時、2 行目がある時、他の repository にある時は finding のまま (試験 4 本)
 - `scripts/tests_ran_check.py`: wasm-bindgen-test-runner が test の無い binary について `no tests to run!` だけを出す形 (`running N tests` / `test result:` の block が無い) を、その target の 0 件で ok の 1 block として読む これまでは Running 行と block の数が合わず step 全体が読めなかった
 - 共有 file の表: `scripts/tests_ran_check.py` の行を次の bytes (02716578) への planned に置く (ALICE-Law が先に取り、ALICE-Text が追う) id_move_check の 2 行の variants を各 main の現状に合わせる
 - 共有 file の表: `scripts/workflow_concurrency.py` / `scripts/test_workflow_concurrency.py` / `scripts/workflow_tool_pins.py` / `scripts/test_workflow_tool_pins.py` の 4 行を uniform に戻す (表の 7 repository の main が target と同じ bytes になった、planned/ の 4 件を外し count lock 1756)
 - 共有の `scripts/workflow_concurrency.py` と試験を表の行の target へ上げ、`scripts/workflow_tool_pins.py` と試験を同じく取る (dependency-consistency.yml と preflight.sh で走らせる)
 
 ### Security
+- 依存: serde / serde_core / serde_derive を 1.0.229 (取り下げ) から 1.0.230 へ (root の lock の 3 行だけ)
 - 依存: serde_json を 1.0.157 へ (RUSTSEC-2026-0649 / RUSTSEC-2026-0650、lock は serde_json の版と checksum だけ変わる)
 - 共有の道具 `tools/no-outer-fneg-of-fma/Cargo.lock`: rustix を 1.1.5 から 1.1.6 へ (RUSTSEC-2026-0486) 表の行を planned に置き、各 repository は次の pin の版上げで写しを取る
 - 依存: alice-crypto を main 3158366 (0.7.1) に上げ、curve25519-dalek 4.1.3 (RUSTSEC-2026-0620) を 5.1.0 にした root と `e2e/` の alice-crypto は `default-features = false, features = ["std-base", "hash"]` (root は版の一致を見るためだけに引き、`e2e/` が使うのは `hash` だけ) x25519 は alice-db の `crypto` feature 経由で lock に残る (x25519-dalek 3.0.0)
