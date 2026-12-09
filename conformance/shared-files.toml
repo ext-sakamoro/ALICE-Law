@@ -240,6 +240,11 @@ source = { repo = "ALICE-DetMath", rev = "59814a33359f4dd21bac259182399ab5282467
 repos = ["ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-LOL", "ALICE-Physics", "ALICE-SDF", "ALICE-Sync"]
 
 [[file]]
+path = "scripts/lock_audit.py"
+pending = { since = "2026-12-09", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "6da2ef2423445e8881c177270b63f6a1638b1d6c5cc7d80b61fb0acad99f6645", owner = "ALICE-Law", planned = "26b5bf452c37ea8c2c13241b109aa3a3b41c8b6f", variants = { "6da2ef2423445e8881c177270b63f6a1638b1d6c5cc7d80b61fb0acad99f6645" = ["ALICE-Law"], "absent" = ["ALICE-GameEngine"] } }
+repos = ["ALICE-GameEngine", "ALICE-Law"]
+
+[[file]]
 path = "scripts/lock_sources_check.py"
 sha256 = "c2e44388f8c35f4bda2e8bb013e794839004acdff1d38e5d7477530640815218"
 source = { repo = "ALICE-DB", rev = "1965a764841bb2fe076559ca5478ee197167a3d7" }
@@ -474,6 +479,11 @@ path = "scripts/test_libm_dependency_guard.py"
 sha256 = "a6aef79024ae5ecb94869166fa9854b1aa4d7a69365718b54b20da8609e23f16"
 source = { repo = "ALICE-DB", rev = "af45ce9551d43a8a715ed44e74cc689e0a0ba316" }
 repos = ["ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-LOL", "ALICE-Physics", "ALICE-SDF", "ALICE-Sync"]
+
+[[file]]
+path = "scripts/test_lock_audit.py"
+pending = { since = "2026-12-09", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "ac257d8c131f8680195fd21267877e2c58a9fd9771e64e29e64e53593eba55bf", owner = "ALICE-Law", planned = "fd4ba8a3b9479a992472d2979a00bb604bcad223", variants = { "absent" = ["ALICE-GameEngine"], "ac257d8c131f8680195fd21267877e2c58a9fd9771e64e29e64e53593eba55bf" = ["ALICE-Law"] } }
+repos = ["ALICE-GameEngine", "ALICE-Law"]
 
 [[file]]
 path = "scripts/test_lock_sources_check.py"
