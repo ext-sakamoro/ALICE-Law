@@ -7,6 +7,9 @@ workflows are the interface, so changes to what they check are recorded here.
 
 ## [Unreleased]
 
+### Added
+- `scripts/public_text_check.py` の `PENDING_ALLOWED`: 持ち主の main にまだ無い行の許可を、その行を持つ commit (40 桁) と最終日と組で置く 行を持つ commit が履歴に無く最終日を過ぎていない間は 0 行でも通り (`pending allow entries waiting for their line` を出す)、行が数どおりにあれば通る 数が 0 でも自分の数でもない時、行を持つ commit が履歴にあるのに 0 行の時、最終日を過ぎた時 (行があっても ALLOWED へ移すまで) は finding `--today` で読む日を渡せる 許可と許される行を別々の repository で着地する順番の行き詰まり (許可を先に入れると live の照合が『何も許さない』、行を先に入れると持ち主の push が止まる) を解く 最初の行は ALICE-Font の `tools/real-font-join/web/thread.js` 1 行 (ブラウザの background thread を作る Web API の constructor、最終日 2026-12-23)
+
 ### Changed
 - `scripts/tests_ran_check.py`: wasm-bindgen-test-runner が test の無い binary について `no tests to run!` だけを出す形 (`running N tests` / `test result:` の block が無い) を、その target の 0 件で ok の 1 block として読む これまでは Running 行と block の数が合わず step 全体が読めなかった
 - 共有 file の表: `scripts/tests_ran_check.py` の行を次の bytes (02716578) への planned に置く (ALICE-Law が先に取り、ALICE-Text が追う) id_move_check の 2 行の variants を各 main の現状に合わせる

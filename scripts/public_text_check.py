@@ -23,6 +23,7 @@ no commit) or git failed.
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import hmac
 import os
@@ -2956,6 +2957,78 @@ def suggest_allow(repo: str, ref: str, scope: str) -> int:
     return 0
 
 
+# An allow entry whose line is not on the holder's main yet: the holder's commit that adds the line cannot
+# pass its own check before the entry exists, and the entry cannot pass the live check of the holder's main
+# before the line exists. A pending entry is held like an entry of ALLOWED (same key and hash, the number of
+# lines it allows) together with the holder's commit that carries the line (40 hex) and the last day it may
+# stay pending (YYYY-MM-DD). It allows its lines as an entry of ALLOWED does. In `--tree`, a pending entry
+# that allows its count passes; one that allows no line passes only while the carrying commit is not in the
+# tree's history and the day is not past; a count other than 0 or its own, the carrying commit in the
+# history with the count unmet, or a day past the last one is a finding. Once the holder's main has the
+# line, the entry moves to ALLOWED (its last day forces that).
+# keyed by repo_key(<repository name>)
+PENDING_ALLOWED: dict[str, dict[str, tuple[int, str, str]]] = {
+    "fb09d73b9bfc6373a4ce153098227c59a9bcf56dbef9b000147a6fa95b811a8f": {
+        # the browser's Web API constructor for a background thread, in the one shared module that starts it
+        # for the page and the phone page (tools/real-font-join/web/thread.js only)
+        "a909d62ec55f6fc9377d3f709c1ee1d2bc9018d32ee38a23b3d3544496682db3": (
+            1, "bfcccc45d02d09eb128cb14413337cf09b98529d", "2026-12-23"),
+    },
+}
+
+
+def pending_for(name: str | None, key: bytes | None) -> dict[str, tuple[int, str, str]]:
+    """this repository's pending allow entries (the keyed ones only with the name key, as in allowed_for)"""
+    if not name:
+        return {}
+    out = dict(PENDING_ALLOWED.get(repo_key(name), {}))
+    if key is not None:
+        out.update(PENDING_ALLOWED.get("k:" + (name_mac(name) or ""), {}))
+    else:
+        out = {h: v for h, v in out.items() if not h.startswith("k:")}
+    return out
+
+
+def pending_findings(repo: str, name: str | None, ref: str, today: datetime.date,
+                     pending: dict[str, tuple[int, str, str]], used: dict[str, int]) -> tuple[list[str], int]:
+    """(findings, entries still waiting for their line) of this repository's pending allow entries at ref"""
+    findings: list[str] = []
+    waiting = 0
+    for h, v in sorted(pending.items()):
+        if (not isinstance(v, tuple) or len(v) != 3 or not isinstance(v[0], int) or isinstance(v[0], bool)
+                or v[0] < 1 or not re.fullmatch(r"[0-9a-f]{40}", str(v[1]))):
+            findings.append(f"pending allow entry {h[:12]} of {name} is {v!r}; it is (count >= 1, the 40-hex "
+                            f"commit that carries the line, the last day)")
+            continue
+        want, carrier, last = v
+        try:
+            last_day = datetime.date.fromisoformat(last)
+        except (TypeError, ValueError):
+            findings.append(f"pending allow entry {h[:12]} of {name} has the last day {last!r}, not YYYY-MM-DD")
+            continue
+        got = used.get(h, 0)
+        if today > last_day:
+            findings.append(f"pending allow entry {h[:12]} of {name} is past its last day {last} (allows {got} "
+                            f"lines at {ref}): move it to ALLOWED or remove it")
+        elif got == want:
+            continue
+        elif got != 0:
+            findings.append(f"pending allow entry {h[:12]} of {name} allows {got} lines at {ref}, its count is {want}")
+        elif is_ancestor(repo, carrier, ref):
+            findings.append(f"pending allow entry {h[:12]} of {name} allows 0 lines at {ref}, but its carrying "
+                            f"commit {carrier[:12]} is in that history (its count is {want})")
+        else:
+            waiting += 1
+    return findings, waiting
+
+
+def is_ancestor(repo: str, commit: str, ref: str) -> bool:
+    """whether commit is in the history of ref (False when the repository does not have it)"""
+    r = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", commit, ref],
+                       capture_output=True, text=True, encoding="utf-8")
+    return r.returncode == 0
+
+
 def allowed_for(name: str | None, key: bytes | None) -> dict[str, int]:
     """this repository's allow entries: the plain ones (a public repository's row, a public word in a public
     scope), and with the name key the keyed ones (`k:`; a private repository's row is keyed by its name too).
@@ -3014,6 +3087,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--require-private-names", action="store_true",
                     help="fail (exit 2) when the name key is not set, instead of skipping the private-name checks "
                          "with a notice (ALICE-Law's own jobs pass it)")
+    ap.add_argument("--today", help="the date pending allow entries are read at (YYYY-MM-DD, default today in UTC)")
     g.add_argument("--allow-hash", nargs=2, metavar=("SCOPE", "NAME"),
                    help="print the allow-list entry for NAME in SCOPE (a repository-relative file, or a "
                         "directory prefix ending in /)")
@@ -3053,6 +3127,8 @@ def main(argv: list[str] | None = None) -> int:
         return suggest_allow(a.repo, a.suggest_allow[0], a.suggest_allow[1])
     name = a.repo_name or repo_name(a.repo)
     ALLOW_STATE["allowed"] = allowed_for(name, key)
+    pending = pending_for(name, key)
+    ALLOW_STATE["allowed"].update({h: v[0] for h, v in pending.items() if isinstance(v, tuple) and v})
     ALLOW_STATE["repo"] = name
     ALLOW_STATE["used"] = {}
     try:
@@ -3081,12 +3157,20 @@ def main(argv: list[str] | None = None) -> int:
                     findings.append(f"{REPO_CONFIG}: allow {e['path']} / {e['class']} allows {got} lines at {a.tree}, "
                                     f"its count is {e['count']}")
             for h, want in sorted(ALLOW_STATE["allowed"].items()):
+                if h in pending:
+                    continue
                 got = ALLOW_STATE["used"].get(h, 0)
                 if not isinstance(want, int) or isinstance(want, bool) or want < 1:
                     findings.append(f"allow-list entry {h[:12]} of {name} has count {want!r}; an entry allows 1 line or more")
                 elif got != want:
                     findings.append(f"allow-list entry {h[:12]} of {name} allows {got} lines at {a.tree}, "
                                     f"its count is {want}" + (" (it allows nothing)" if got == 0 else ""))
+            today = (datetime.date.fromisoformat(a.today) if a.today
+                     else datetime.datetime.now(datetime.timezone.utc).date())
+            more, waiting = pending_findings(a.repo, name, a.tree, today, pending, ALLOW_STATE["used"])
+            findings += more
+            if waiting:
+                print(f"pending allow entries waiting for their line at {a.tree}: {waiting}")
         else:
             # the range is read with the allow entries of its base: a commit that changes the settings is
             # a finding of its own, and the entries it adds do not apply to the range that adds them

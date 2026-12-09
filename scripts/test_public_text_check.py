@@ -507,6 +507,121 @@ class AllowSkillWord(Base):
         self.assertIn("allows 3 lines", out)
 
 
+class PendingAllow(Base):
+    """an allow entry whose line is not on the holder's main yet: it allows its line, it passes with no line only
+    while the commit that carries the line is not in the history and its last day is not past, and it fails
+    once that commit is in the history with the line gone, on a count other than its own, or after its last day"""
+
+    LINE = "const t = new " + "Wor" + "ker('./background.js', { type: 'module' });\n"  # split: this file stays clean
+    NAME = "made-up-holder"
+    PATH = "web/thread.js"
+
+    def setUp(self):
+        super().setUp()
+        self.saved_pending = ptc.PENDING_ALLOWED
+
+    def tearDown(self):
+        ptc.PENDING_ALLOWED = self.saved_pending
+        super().tearDown()
+
+    def pend(self, carrier: str, last: str = "2026-12-23", count: int = 1):
+        h = ptc.allow_hash(self.PATH, "wor" + "ker")
+        ptc.PENDING_ALLOWED = {ptc.repo_key(self.NAME): {h: (count, carrier, last)}}
+
+    def tree(self, *extra: str) -> tuple[int, str]:
+        return run(self.repo, "--repo-name", self.NAME, "--tree", "HEAD", "--today", "2026-12-10", *extra)
+
+    def test_the_line_at_its_count_passes(self):
+        self.pend("0" * 40)
+        commit(self.repo, {self.PATH: self.LINE})
+        code, out = self.tree()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("waiting", out)
+
+    def test_no_line_before_the_carrier_and_the_last_day_passes_as_waiting(self):
+        self.pend("0" * 40)
+        code, out = self.tree()
+        self.assertEqual(code, 0, out)
+        self.assertIn("pending allow entries waiting for their line at HEAD: 1", out)
+
+    def test_no_line_with_the_carrier_in_the_history_is_a_finding(self):
+        carrier = commit(self.repo, {self.PATH: self.LINE})
+        commit(self.repo, {self.PATH: "export {};\n"})
+        self.pend(carrier)
+        code, out = self.tree()
+        self.assertEqual(code, 1, out)
+        self.assertIn("its carrying commit " + carrier[:12] + " is in that history", out)
+
+    def test_past_the_last_day_is_a_finding_with_or_without_the_line(self):
+        self.pend("0" * 40, last="2026-12-09")
+        code, out = self.tree()
+        self.assertEqual(code, 1, out)
+        self.assertIn("is past its last day 2026-12-09", out)
+        commit(self.repo, {self.PATH: self.LINE})
+        code, out = self.tree()
+        self.assertEqual(code, 1, out)
+        self.assertIn("move it to ALLOWED", out)
+
+    def test_the_last_day_itself_still_passes(self):
+        self.pend("0" * 40, last="2026-12-10")
+        code, out = self.tree()
+        self.assertEqual(code, 0, out)
+
+    def test_a_count_other_than_0_or_its_own_is_a_finding(self):
+        self.pend("0" * 40)
+        commit(self.repo, {self.PATH: self.LINE * 2})
+        code, out = self.tree()
+        self.assertEqual(code, 1, out)
+        self.assertIn("allows 2 lines at HEAD, its count is 1", out)
+
+    def test_the_same_line_in_another_file_is_a_finding(self):
+        self.pend("0" * 40)
+        commit(self.repo, {self.PATH: self.LINE, "web/index.html": self.LINE})
+        code, out = self.tree()
+        self.assertEqual(code, 1, out)
+        self.assertIn("web/index.html:1: agent process", out)
+
+    def test_another_repository_is_not_allowed(self):
+        self.pend("0" * 40)
+        commit(self.repo, {self.PATH: self.LINE})
+        code, out = run(self.repo, "--repo-name", "other-holder", "--tree", "HEAD", "--today", "2026-12-10")
+        self.assertEqual(code, 1, out)
+        self.assertIn(self.PATH + ":1: agent process", out)
+
+    def test_a_malformed_entry_is_a_finding(self):
+        for carrier, last in (("bfcccc4", "2026-12-23"), ("0" * 40, "12/23")):
+            self.pend(carrier, last=last)
+            code, out = self.tree()
+            self.assertEqual(code, 1, (carrier, last, out))
+            self.assertIn("pending allow entry", out)
+
+    def test_the_line_passes_in_a_commit_range_of_the_holder(self):
+        self.pend("0" * 40)
+        commit(self.repo, {self.PATH: self.LINE})
+        code, out = run(self.repo, "--repo-name", self.NAME, "--range", self.base + "..HEAD")
+        self.assertEqual(code, 0, out)
+
+
+class PendingFontThreadModule(Base):
+    """the shipped pending entry: ALICE-Font's one shared module that starts the background thread"""
+
+    LINE = PendingAllow.LINE
+    NAME = "ALICE-" + "Font"
+    PATH = "tools/real-font-join/web/thread.js"
+
+    def test_the_shipped_entry_waits_then_holds_its_line(self):
+        code, out = run(self.repo, "--repo-name", self.NAME, "--tree", "HEAD", "--today", "2026-12-10")
+        self.assertEqual(code, 0, out)
+        self.assertIn("waiting for their line at HEAD: 1", out)
+        code, out = run(self.repo, "--repo-name", self.NAME, "--tree", "HEAD", "--today", "2026-12-24")
+        self.assertEqual(code, 1, out)
+        commit(self.repo, {self.PATH: self.LINE})
+        code, out = run(self.repo, "--repo-name", self.NAME, "--tree", "HEAD", "--today", "2026-12-10")
+        self.assertEqual(code, 0, out)
+        commit(self.repo, {"tools/real-font-join/web/index.html": self.LINE})
+        code, out = run(self.repo, "--repo-name", self.NAME, "--tree", "HEAD", "--today", "2026-12-10")
+        self.assertEqual(code, 1, out)
+
 class AllowNoDevice(Base):
     """a device's model name is never allowed by an entry of ALLOWED (only by class, for a linter's one file)"""
 
