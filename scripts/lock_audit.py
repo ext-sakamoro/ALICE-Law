@@ -15,8 +15,12 @@ the crates.io index under the real CARGO_HOME, and a yanked crate is not an advi
 
 Ignores: the `ignore` list of the repository's `.cargo/audit.toml` (the one place cargo audit's accepted advisories
 are kept; a `--ignore` flag on a command line is scripts/audit_ignore_check.py's finding). Each id in it must carry,
-on its own line, a comment `# until YYYY-MM-DD: <reason>`; an id without one, an id past its day, and an id no
-lockfile reports (it accepts nothing) are findings. An ignored advisory applies to every lockfile.
+on its own line, a comment `# until YYYY-MM-DD: <reason>` (it applies in every lockfile until that day),
+`# in <path of a tracked Cargo.lock> until YYYY-MM-DD: <reason>` (in that lockfile only, until that day) or
+`# in <path of a tracked Cargo.lock> permanent: <reason>` (no day: for a lockfile that keeps the crate on purpose, such
+as a canary; in that lockfile only). A scoped ignore leaves the same advisory in any other lockfile a finding. An id
+without one, an id past its day, a permanent id naming a lockfile the repository does not track, and an id no
+lockfile reports where it applies (it accepts nothing) are findings.
 
 Fails (exit 1) on: an advisory in any lockfile that no valid ignore accepts, whether a vulnerability or an
 informational `unmaintained` / `unsound` notice (cargo audit reports those as warnings and exits 0 on them; cargo deny
@@ -40,7 +44,9 @@ import tomllib
 from pathlib import Path
 
 FAILING_WARNINGS = ("unmaintained", "unsound")
-UNTIL = re.compile(r'"(RUSTSEC-\d{4}-\d{4})"\s*[,\]]?\s*#\s*until\s+(\d{4}-\d{2}-\d{2})\s*:\s*(\S.*)$')
+# `# until DAY: reason`, `# in LOCK until DAY: reason` or `# in LOCK permanent: reason`
+RULE = re.compile(r'"(RUSTSEC-\d{4}-\d{4})"\s*[,\]]?\s*#\s*(?:in\s+(\S+)\s+)?'
+                  r'(?:until\s+(\d{4}-\d{2}-\d{2})|(permanent))\s*:\s*(\S.*)$')
 
 
 def tracked_locks(repo: Path) -> list[str]:
@@ -49,8 +55,9 @@ def tracked_locks(repo: Path) -> list[str]:
     return sorted({p for p in r.stdout.decode("utf-8").split("\0") if p and p.rsplit("/", 1)[-1] == "Cargo.lock"})
 
 
-def ignores(repo: Path, today: datetime.date) -> tuple[dict[str, str], list[str]]:
-    """({id: until} of the valid ignores, findings) of .cargo/audit.toml"""
+def ignores(repo: Path, today: datetime.date, locks: list[str]) -> tuple[dict[str, str | None], list[str]]:
+    """({id: the one lockfile it applies in, or None for every lockfile} of the valid ignores, findings) of
+    .cargo/audit.toml"""
     cfg = repo / ".cargo" / "audit.toml"
     if not cfg.is_file():
         return {}, []
@@ -59,17 +66,25 @@ def ignores(repo: Path, today: datetime.date) -> tuple[dict[str, str], list[str]
         ids = tomllib.loads(text).get("advisories", {}).get("ignore", [])
     except tomllib.TOMLDecodeError as e:
         return {}, [f".cargo/audit.toml: not TOML ({e})"]
-    dated = {}
+    rules = {}
     for line in text.splitlines():
-        m = UNTIL.search(line)
-        if m:
-            dated[m[1]] = (m[2], m[3])
-    out, findings = {}, []
+        m = RULE.search(line)
+        if m and (m[2] or m[3]):  # (a permanent ignore names its lockfile)
+            rules[m[1]] = (m[2], m[3])
+    out: dict[str, str | None] = {}
+    findings = []
     for i in ids:
-        if i not in dated:
-            findings.append(f".cargo/audit.toml: ignore {i} has no `# until YYYY-MM-DD: <reason>` on its line")
+        if i not in rules:
+            findings.append(f".cargo/audit.toml: ignore {i} has no `# until YYYY-MM-DD: <reason>` on its line (or "
+                            f"`# in <Cargo.lock> until YYYY-MM-DD: <reason>` / `# in <Cargo.lock> permanent: <reason>`)")
             continue
-        until, _reason = dated[i]
+        scope, until = rules[i]
+        if scope is not None and scope not in locks:
+            findings.append(f".cargo/audit.toml: ignore {i} names {scope}, which the repository does not track")
+            continue
+        if until is None:
+            out[i] = scope
+            continue
         try:
             day = datetime.date.fromisoformat(until)
         except ValueError:
@@ -78,7 +93,7 @@ def ignores(repo: Path, today: datetime.date) -> tuple[dict[str, str], list[str]
         if today > day:
             findings.append(f".cargo/audit.toml: ignore {i} is past its day {until}: fix the dependency or renew it")
             continue
-        out[i] = until
+        out[i] = scope
     return out, findings
 
 
@@ -121,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     if not locks:
         print(f"lock audit: {repo.name} tracks no Cargo.lock (nothing compared)", file=sys.stderr)
         return 2
-    accepted, findings = ignores(repo, today)
+    accepted, findings = ignores(repo, today, locks)
     used: set[str] = set()
     crates = 0
     for rel in locks:
@@ -140,10 +155,13 @@ def main(argv: list[str] | None = None) -> int:
         open_ = []
         for v in vulns:
             adv, pkg = v.get("advisory") or {}, v.get("package") or {}
-            if adv.get("id") in accepted:
+            scope = accepted.get(adv.get("id"), "")
+            if adv.get("id") in accepted and scope in (None, rel):
                 used.add(adv["id"])
                 continue
             kind = "" if "kind" not in v else f" ({v['kind']})"
+            if scope:
+                kind += f" (accepted only in {scope})"
             open_.append(f"{adv.get('id')} {pkg.get('name')} {pkg.get('version')}{kind}")
         for item in open_:
             findings.append(f"{rel}: {item}")
