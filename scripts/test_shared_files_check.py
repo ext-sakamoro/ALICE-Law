@@ -1067,8 +1067,9 @@ class Live(Base):
         # a new own path is a reviewed table change: this list changes with it
         table = Path(__file__).resolve().parent.parent / "conformance" / "shared-files.toml"
         self.assertEqual(sfc.own_paths(table.read_text(encoding="utf-8")),
-                         [".github/workflows/ci.yml", "scripts/advisory_holds.toml",
-                          "scripts/clippy-lib-canary/Cargo.lock", "scripts/preflight.sh"])
+                         [".github/workflows/ci.yml", ".github/workflows/lock-audit.yml",
+                          "scripts/advisory_holds.toml", "scripts/clippy-lib-canary/Cargo.lock",
+                          "scripts/preflight.sh"])
 
     def canary_lock_row(self) -> dict:
         table = Path(__file__).resolve().parent.parent / "conformance" / "shared-files.toml"
