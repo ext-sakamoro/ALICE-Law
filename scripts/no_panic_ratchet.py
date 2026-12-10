@@ -71,6 +71,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 import holder_live as hl  # noqa: E402
+import live_stale  # noqa: E402  (the push / daily split of a stale row)
 
 BASELINE = ROOT / "conformance" / "no-panic-baseline.toml"
 SCANNER_DIR = ROOT / "tools" / "no-panic-scan"
@@ -217,10 +218,13 @@ def load_baseline(path: Path = BASELINE) -> dict[str, dict[str, int]]:
 
 
 def compare(read: dict[str, dict], baseline: dict[str, dict[str, int]], landing: bool = False,
-            lowered: list[str] | None = None, base: dict[str, dict] | None = None) -> list[str]:
+            lowered: list[str] | None = None, base: dict[str, dict] | None = None,
+            stale: list[str] | None = None, stale_rows: list[str] | None = None) -> list[str]:
     """findings for the repositories read (key → scan); a repository with no production Rust code is not compared;
     with `landing`, a count below the row is no finding but a line in `lowered` naming the row to lower, and a count
-    above the scan of the main being landed onto (`base`, required) is a new site against main"""
+    above the scan of the main being landed onto (`base`, required) is a new site against main; with `stale` (a
+    push or dispatched run, scripts/live_stale.py) a count below the row goes there instead of the findings;
+    every count below its row adds a stale-row line to `stale_rows`"""
     out = []
     if landing:
         for k in sorted(read):
@@ -251,11 +255,15 @@ def compare(read: dict[str, dict], baseline: dict[str, dict[str, int]], landing:
             have, base = s[lint], row[lint]
             if have > base:
                 out.append(f"{k}: {lint} {have} > baseline {base} (a new site)")
-            elif have < base and landing:
+            elif have < base and stale_rows is not None:
+                stale_rows.append(live_stale.stale_row("no-panic", "conformance/no-panic-baseline.toml",
+                                                       f"repo.{k}.{lint}", have, base))
+            if have < base and landing:
                 if lowered is not None:
                     lowered.append(f"{k}: {lint} {have} < baseline {base}: lower the row [repo.{k}] {lint} to {have}")
             elif have < base:
-                out.append(f"{k}: {lint} {have} < baseline {base} (lower the baseline in this commit)")
+                (out if stale is None else stale).append(
+                    f"{k}: {lint} {have} < baseline {base} (lower the baseline in this commit)")
     return out
 
 
@@ -322,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--write-baseline", action="store_true")
     ap.add_argument("--write-own", help="NAME=DIR: write the one row of NAME, read from DIR, to --baseline")
     ap.add_argument("--baseline", type=Path, default=BASELINE)
+    live_stale.add_argument(ap)
     ap.add_argument("--landing", action="store_true",
                     help="with --only and --base: a count below the row prints the row to lower and passes; growth "
                          "against the row or against main stays red")
@@ -440,7 +449,10 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     files = sum(s["files"] for s in read.values())
     lowered: list[str] = []
-    findings = compare(read, baseline, landing=a.landing, lowered=lowered, base=base_read)
+    stale: list[str] | None = [] if a.growth_only else None
+    stale_rows: list[str] = []
+    findings = compare(read, baseline, landing=a.landing, lowered=lowered, base=base_read, stale=stale,
+                       stale_rows=stale_rows)
     if not a.only:
         listed = set(read)
         for k in sorted(baseline):
@@ -452,6 +464,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no_panic_ratchet: {f}")
     for line in lowered:
         print(f"no_panic_ratchet: landing: {line} in {a.baseline.name}")
+    for line in stale or []:
+        print(f"no_panic_ratchet: note (stale, red on the daily run): {line}")
+    for line in stale_rows:
+        print(line)
     sites = sum(s[lint] for s in read.values() for lint in LINTS)
     print(f"no_panic_ratchet: {len(read)} repositories read, {files} production files, {sites} sites, "
           f"{len(findings)} finding(s)")

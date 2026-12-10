@@ -66,6 +66,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 import holder_live as hl  # noqa: E402
+import live_stale  # noqa: E402  (the push / daily split of a stale row)
 
 BASELINE = ROOT / "conformance" / "structural-lint-baseline.toml"
 CONFIG = ROOT / "lint" / "ast-grep" / "sgconfig.yml"
@@ -169,8 +170,11 @@ def load_baseline(path: Path = BASELINE) -> dict[str, dict[str, int]]:
     return rows
 
 
-def compare(read: dict[str, dict], baseline: dict[str, dict[str, int]]) -> list[str]:
-    """findings for the repositories read (key → scan); a repository with no production Rust code is not compared"""
+def compare(read: dict[str, dict], baseline: dict[str, dict[str, int]], stale: list[str] | None = None,
+            stale_rows: list[str] | None = None) -> list[str]:
+    """findings for the repositories read (key → scan); a repository with no production Rust code is not compared;
+    with `stale` (a push or dispatched run, scripts/live_stale.py) a count below its row goes there instead, and
+    every count below its row adds a stale-row line to `stale_rows`"""
     out = []
     for k in sorted(read):
         s = read[k]
@@ -189,7 +193,11 @@ def compare(read: dict[str, dict], baseline: dict[str, dict[str, int]]) -> list[
             if have > base:
                 out.append(f"{k}: {f} {have} > baseline {base} (a new site)")
             elif have < base:
-                out.append(f"{k}: {f} {have} < baseline {base} (lower the baseline in this commit)")
+                (out if stale is None else stale).append(
+                    f"{k}: {f} {have} < baseline {base} (lower the baseline in this commit)")
+                if stale_rows is not None:
+                    stale_rows.append(live_stale.stale_row("structural-lint", "conformance/structural-lint-baseline.toml",
+                                                           f"repo.{k}.{f}", have, base))
     return out
 
 
@@ -251,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--local", help="NAME=DIR: read public repository NAME from the checkout DIR")
     ap.add_argument("--only", help="NAME=DIR: compare only repository NAME, read from DIR")
     ap.add_argument("--jobs", type=int, default=8)
+    live_stale.add_argument(ap)
     ap.add_argument("--prefix", default="ALICE-", help="only repositories whose name starts with this")
     ap.add_argument("--write-baseline", action="store_true")
     ap.add_argument("--write-own", help="NAME=DIR: write the one row of NAME to --baseline")
@@ -320,7 +329,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"structural_lint: {e}", file=sys.stderr)
         return 2
     files = sum(s["files"] for s in read.values())
-    findings = compare(read, baseline)
+    stale: list[str] | None = [] if a.growth_only else None
+    stale_rows: list[str] = []
+    findings = compare(read, baseline, stale, stale_rows)
     if not a.only:
         for k in sorted(baseline):
             if k not in read:
@@ -329,6 +340,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"structural_lint: unreadable: {e}", file=sys.stderr)
     for f in findings:
         print(f"structural_lint: {f}")
+    for f in stale or []:
+        print(f"structural_lint: note (stale, red on the daily run): {f}")
+    for line in stale_rows:
+        print(line)
     totals = {f: sum(s[f] for s in read.values()) for f in (*FIELDS, *REPORTED)}
     print(f"structural_lint: {len(read)} repositories read, {files} production files, "
           + ", ".join(f"{k} {v}" for k, v in totals.items()) + f" (libm reported, not gated), {len(findings)} finding(s)")

@@ -51,6 +51,28 @@ class Rules(unittest.TestCase):
         self.assertEqual(len(f), 1)
         self.assertIn("lower the baseline", f[0])
 
+    def test_a_fall_is_a_note_on_a_push_run_and_names_the_row(self):
+        # (scripts/live_stale.py: a push or dispatched run fails only on growth; the stale row goes to `stale`)
+        stale, rows = [], []
+        f = npr.compare({"A": scan(panic=1)}, {"A": row(panic=2)}, stale=stale, stale_rows=rows)
+        self.assertEqual(f, [])
+        self.assertEqual(len(stale), 1)
+        self.assertIn("panic 1 < baseline 2", stale[0])
+        self.assertEqual(rows, ["stale-row: no-panic conformance/no-panic-baseline.toml repo.A.panic now=1 baseline=2"])
+
+    def test_a_rise_stays_red_on_a_push_run(self):
+        stale, rows = [], []
+        f = npr.compare({"A": scan(expect=5, panic=1)}, {"A": row(expect=4, panic=2)}, stale=stale, stale_rows=rows)
+        self.assertEqual(len(f), 1)
+        self.assertIn("expect 5 > baseline 4", f[0])
+        self.assertEqual(len(stale), 1)
+
+    def test_the_daily_run_keeps_a_fall_red_and_still_names_the_row(self):
+        rows = []
+        f = npr.compare({"A": scan(panic=1)}, {"A": row(panic=2)}, stale_rows=rows)
+        self.assertEqual(len(f), 1)
+        self.assertEqual(len(rows), 1)
+
     def test_a_repository_without_a_row_is_red(self):
         f = npr.compare({"B": scan()}, {})
         self.assertIn("no row", f[0])
@@ -318,6 +340,29 @@ class OwnFile(unittest.TestCase):
             empty = Path(d) / "empty"
             empty.mkdir()
             self.assertEqual(npr.main(["--only", f"ALICE-Own={empty}", "--base", str(main2), *args]), 2)
+
+    def test_growth_only_through_main(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "repo"
+            (root / "src").mkdir(parents=True)
+            two = "pub fn f(x: Option<u8>) -> u8 { x.unwrap() + x.unwrap() }\n"
+            (root / "src" / "lib.rs").write_text(two, encoding="utf-8")
+            own = Path(d) / "own.toml"
+            self.assertEqual(npr.main(["--write-own", f"ALICE-Own={root}", "--baseline", str(own)]), 0)
+            (root / "src" / "lib.rs").write_text("pub fn f(x: Option<u8>) -> u8 { x.unwrap() }\n", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                push = npr.main(["--only", f"ALICE-Own={root}", "--baseline", str(own), "--growth-only"])
+                daily = npr.main(["--only", f"ALICE-Own={root}", "--baseline", str(own)])
+            self.assertEqual((push, daily), (0, 1), out.getvalue())
+            self.assertIn("stale-row: no-panic conformance/no-panic-baseline.toml repo.ALICE-Own.unwrap now=1 baseline=2",
+                          out.getvalue())
+            (root / "src" / "lib.rs").write_text(
+                "pub fn f(x: Option<u8>) -> u8 { x.unwrap() + x.unwrap() + x.unwrap() }\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(npr.main(["--only", f"ALICE-Own={root}", "--baseline", str(own), "--growth-only"]), 1)
 
     def test_write_own_refuses_the_shared_baseline(self):
         self.assertEqual(npr.main(["--write-own", "ALICE-Own=."]), 2)

@@ -46,6 +46,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import holder_live as hl  # noqa: E402
+import live_stale  # noqa: E402  (the push / daily split of a stale row)
 
 CHECK = HERE / "public_text_check.py"
 BASELINE = HERE.parent / "conformance" / "public-text-baseline.toml"
@@ -207,7 +208,14 @@ def dump_baseline(b: dict[str, int]) -> str:
 
 def compare(read: dict[str, list[str]], baseline: dict[str, int]) -> list[str]:
     """findings: more at a place than the baseline has (new), fewer (stale)"""
-    out = []
+    growth, stale, _ = compare_split(read, baseline)
+    return growth + stale
+
+
+def compare_split(read: dict[str, list[str]], baseline: dict[str, int]) -> tuple[list[str], list[str], list[str]]:
+    """(growth, stale, stale-row lines) (scripts/live_stale.py): more at a place than the baseline has, fewer; a
+    stale-row names the entry by its key, as the baseline does (neither a repository nor a path)"""
+    out, stale, rows = [], [], []
     got = counts(read)
     seen: set[str] = set()
     for name, found in sorted(read.items()):
@@ -220,9 +228,11 @@ def compare(read: dict[str, list[str]], baseline: dict[str, int]) -> list[str]:
                 out.append(f"{name}: {place(f)} ({got[k]}, the baseline has {baseline.get(k, 0)})")
     for k in sorted(baseline):
         if got.get(k, 0) < baseline[k]:
-            out.append(f"stale baseline entry {k[:12]}: {got.get(k, 0)} found, the baseline has {baseline[k]} "
-                       "(fixed: lower it with --shrink)")
-    return out
+            stale.append(f"stale baseline entry {k[:12]}: {got.get(k, 0)} found, the baseline has {baseline[k]} "
+                         "(fixed: lower it with --shrink)")
+            rows.append(live_stale.stale_row("public-text", "conformance/public-text-baseline.toml", k,
+                                             got.get(k, 0), baseline[k]))
+    return out, stale, rows
 
 
 def shrink(baseline: dict[str, int], read: dict[str, list[str]]) -> dict[str, int]:
@@ -241,6 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--local", help="NAME=DIR: read repository NAME from the checkout DIR at HEAD")
     ap.add_argument("--today", help="the date of the run (YYYY-MM-DD, default today in UTC)")
+    live_stale.add_argument(ap)
     a = ap.parse_args(argv)
     try:
         today = (datetime.date.fromisoformat(a.today) if a.today
@@ -317,17 +328,17 @@ def main(argv: list[str] | None = None) -> int:
         Path(a.baseline).write_text(dump_baseline(shrunk), encoding="utf-8")
         print(f"shrank {a.baseline}: {removed} findings removed")
         return 0
-    findings = compare(read, baseline)
+    growth, stale_lines, rows = compare_split(read, baseline)
     late, grace = stale_findings(stale, today)
-    findings += late
     n_stale = sum(len(v) for v in stale.values())
     if n_stale:
         print(f"public text live: {n_stale} stale private repository name baseline entries (the baseline of "
               f"{since.isoformat()}), {grace} in their {GRACE_DAYS}-day grace, {len(late)} past it")
-    for f in findings:
-        print(f"found: {f}")
-    print(f"public text live: {len(findings)} findings")
-    return 1 if findings else 0
+    # (a private repository name entry past its grace is a stale entry too: red on the daily run, a note on a push)
+    red = len(growth) + (0 if a.growth_only else len(stale_lines) + len(late))
+    print(f"public text live: {red} findings ({len(growth)} new, {len(stale_lines) + len(late)} stale)")
+    return live_stale.report([f"found: {f}" for f in growth], [f"found: {f}" for f in stale_lines + late], rows,
+                             a.growth_only)
 
 
 if __name__ == "__main__":

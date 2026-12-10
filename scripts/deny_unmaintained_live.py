@@ -44,6 +44,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import deny_unmaintained_check as duc  # noqa: E402
 import holder_live as hl  # noqa: E402
+import live_stale  # noqa: E402  (the push / daily split of a stale row)
 
 GITHUB = "https://github.com/"
 GRACE_DAYS = 7
@@ -176,6 +177,18 @@ def write_baseline(path: Path, rows: set[str]) -> None:
     path.write_text(HEADER + "[files]\n" + "".join(f'"{k}" = 1\n' for k in sorted(rows)), encoding="utf-8")
 
 
+def compare_split(rows: set[str], base: set[str], changed: dict[str, float | None] | None = None,
+                  now: float | None = None) -> tuple[list[str], list[str], list[str], list[str]]:
+    """(growth, stale, prune lines, stale-row lines) (scripts/live_stale.py): compare's red lines split into a new
+    finding and a resolved row past its grace (or of unknown age), each stale one named in a stale-row line"""
+    red, prune = compare(rows, base, changed, now)
+    growth = [x for x in red if not x.startswith("stale: ")]
+    stale = [x for x in red if x.startswith("stale: ")]
+    named = [live_stale.stale_row("deny-unmaintained", "conformance/deny-unmaintained-baseline.toml",
+                                  x[len("stale: "):].split(": ", 1)[0], 0, 1) for x in stale]
+    return growth, stale, prune, named
+
+
 def compare(rows: set[str], base: set[str], changed: dict[str, float | None] | None = None,
             now: float | None = None) -> tuple[list[str], list[str]]:
     """(red lines, prune lines): a finding not in the baseline is red; a resolved baseline row is a prune line while
@@ -204,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--local", help="NAME=DIR: read repository NAME from the checkout DIR")
     ap.add_argument("--write", action="store_true", help="rewrite the baseline from this read")
     ap.add_argument("--jobs", type=int, default=8)
+    live_stale.add_argument(ap)
     ap.add_argument("--lint-baseline", action="store_true", help="only check the baseline's form (no network)")
     a = ap.parse_args(argv)
     if a.lint_baseline:
@@ -253,10 +267,10 @@ def main(argv: list[str] | None = None) -> int:
         write_baseline(a.baseline, rows)
         print(f"deny unmaintained live: wrote {a.baseline} ({len(rows)} rows)")
         return 0
-    red, prune = compare(rows, load_baseline(a.baseline), changed)
-    for line in prune + red:
+    growth, stale, prune, named = compare_split(rows, load_baseline(a.baseline), changed)
+    for line in prune:
         print(line)
-    return 1 if red else 0
+    return live_stale.report(growth, stale, named, a.growth_only)
 
 
 if __name__ == "__main__":

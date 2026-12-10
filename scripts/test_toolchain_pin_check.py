@@ -115,5 +115,53 @@ class Baseline(unittest.TestCase):
             self.assertEqual(len(self.live.lint_baseline(p)), 2)
 
 
+
+class GrowthOnly(unittest.TestCase):
+    """a push or dispatched run fails only on growth; the daily run fails on a stale row too, and every run prints
+    the stale row as a stale-row line (scripts/live_stale.py)"""
+
+    def run_live(self, pinned: int, base: int, *extra: str) -> tuple[int, str]:
+        import contextlib
+        import io
+        import unittest.mock
+        import toolchain_pin_live as live
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d) / "repo"
+            (repo / ".github" / "workflows").mkdir(parents=True)
+            steps = "".join(f"      - uses: dtolnay/rust-toolchain@{str(i) * 40}\n" for i in range(1, pinned + 1))
+            (repo / ".github" / "workflows" / "ci.yml").write_text(
+                "on: push\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n" + steps, encoding="utf-8")
+            b = Path(d) / "b.toml"
+            b.write_text(f'[pins]\n"ALICE-X/ci.yml" = {base}\n', encoding="utf-8")
+            listed = [{"name": "ALICE-X", "full_name": "o/ALICE-X", "default_branch": "main", "size": 1}]
+            out = io.StringIO()
+            with unittest.mock.patch.object(live.hl, "public_repos", return_value=listed), \
+                    contextlib.redirect_stdout(out):
+                rc = live.main(["--baseline", str(b), "--local", f"ALICE-X={repo}", *extra])
+            return rc, out.getvalue()
+
+    def test_growth_is_red_on_a_push_run(self):
+        rc, out = self.run_live(3, 2, "--growth-only")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("found: ALICE-X/ci.yml: 3", out)
+
+    def test_a_lower_count_is_green_on_a_push_run_and_names_the_row(self):
+        rc, out = self.run_live(1, 2, "--growth-only")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("note (stale, red on the daily run): stale: ALICE-X/ci.yml: 1 now, baseline 2", out)
+        self.assertIn("stale-row: toolchain-pin conformance/toolchain-pin-baseline.toml ALICE-X/ci.yml now=1 baseline=2",
+                      out)
+
+    def test_a_lower_count_is_red_on_the_daily_run(self):
+        rc, out = self.run_live(1, 2)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("stale-row: toolchain-pin conformance/toolchain-pin-baseline.toml ALICE-X/ci.yml now=1 baseline=2",
+                      out)
+
+    def test_equal_counts_are_green_on_both_runs(self):
+        self.assertEqual(self.run_live(2, 2)[0], 0)
+        self.assertEqual(self.run_live(2, 2, "--growth-only")[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

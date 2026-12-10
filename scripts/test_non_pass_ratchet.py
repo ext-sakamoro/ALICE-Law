@@ -147,6 +147,20 @@ class States(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("in this commit", out)
 
+    def test_growth_only_states_fall_is_a_note_rise_stays_red_and_the_row_is_named(self):
+        # (scripts/live_stale.py: the live job runs on every Law push too; there only growth fails)
+        self.write({self.repo: counts(passed=14, unv=1)})
+        code, out = run("--states", str(self.states), "--baseline", str(self.base), "--growth-only")
+        self.assertEqual(code, 0, out)
+        want = f"stale-row: non-pass conformance/non-pass-baseline.toml {self.repo} now=1 baseline=2"
+        self.assertIn(want, out.splitlines())
+        code, out = run("--states", str(self.states), "--baseline", str(self.base))
+        self.assertEqual(code, 1, out)
+        self.assertIn(want, out.splitlines())
+        self.write({self.repo: counts(passed=12, unv=2, fail=1)})
+        code, out = run("--states", str(self.states), "--baseline", str(self.base), "--growth-only")
+        self.assertEqual(code, 1, out)
+
     def test_an_empty_states_file_compares_nothing(self):
         self.write({})
         code, out = run("--states", str(self.states), "--baseline", str(self.base))

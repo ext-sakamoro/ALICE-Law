@@ -35,6 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import licence_files_check as lfc  # noqa: E402
+import live_stale  # noqa: E402  (the stale-row line of a stale entry)
 
 API = "https://api.github.com"
 GITHUB = "https://github.com/"
@@ -141,6 +142,19 @@ def compare_split(read: dict[str, set[tuple[str, str]]],
     return growth, stale_out
 
 
+def stale_rows(read: dict[str, set[tuple[str, str]]], baseline: dict[str, set[tuple[str, str]]]) -> list[str]:
+    """the stale-row line of each listed entry that is gone (scripts/live_stale.py), named by the baseline's own key
+    for its repository with its kind and path (a space in a path is written %20: the line has no other spaces)"""
+    out = []
+    name_of = {lfc.repo_key(n): n for n in read}
+    for key in sorted(baseline):
+        gone = baseline[key] - read[name_of[key]] if key in name_of else baseline[key]
+        for kind, path in sorted(gone):
+            out.append(live_stale.stale_row("holder", "conformance/holder-baseline.toml",
+                                            f"{key}:{kind}:{path.replace(' ', '%20')}", 0, 1))
+    return out
+
+
 def compare_all(read: dict[str, set[tuple[str, str]]],
                 baseline: dict[str, set[tuple[str, str]]]) -> list[str]:
     """findings: a new occurrence, a listed one that is gone, an entry for a repository that was not listed"""
@@ -237,6 +251,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"shrank {a.baseline}: {removed} entries removed")
         return 0
     findings, stale = compare_split(read, baseline)
+    for line in stale_rows(read, baseline):
+        print(line)
     if a.growth_only:
         for n in stale:
             print(f"note: {n} (the daily run fails on it; shrink the baseline there)")

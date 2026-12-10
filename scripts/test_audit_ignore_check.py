@@ -5,6 +5,7 @@ import io
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from collections import Counter
 from pathlib import Path
 
@@ -99,6 +100,50 @@ class Baseline(unittest.TestCase):
         found, n = a.check_repo(Path(__file__).resolve().parent.parent)
         self.assertGreater(n, 0)
         self.assertEqual(found, [], found)
+
+
+
+class GrowthOnly(unittest.TestCase):
+    """a push or dispatched run fails only on growth; the daily run fails on a stale row too, and every run prints
+    the stale row as a stale-row line (scripts/live_stale.py)"""
+
+    def run_live(self, flags: int, base: int, *extra: str) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d) / "repo"
+            (repo / "scripts").mkdir(parents=True)
+            body = "".join(f"cargo audit --ignore RUSTSEC-2026-{i:04d}\n" for i in range(flags)) or "cargo audit\n"
+            (repo / "scripts" / "preflight.sh").write_text("#!/bin/sh\n" + body, encoding="utf-8")
+            b = Path(d) / "b.toml"
+            b.write_text(f'[flags]\n"ALICE-X/preflight.sh" = {base}\n', encoding="utf-8")
+            listed = [{"name": "ALICE-X", "full_name": "o/ALICE-X", "default_branch": "main", "size": 1}]
+            out = io.StringIO()
+            with unittest.mock.patch.object(live.hl, "public_repos", return_value=listed), \
+                    contextlib.redirect_stdout(out):
+                rc = live.main(["--baseline", str(b), "--local", f"ALICE-X={repo}", *extra])
+            return rc, out.getvalue()
+
+    def test_growth_is_red_on_a_push_run(self):
+        rc, out = self.run_live(3, 2, "--growth-only")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("found: ALICE-X/preflight.sh: 3", out)
+
+    def test_a_lower_count_is_green_on_a_push_run_and_names_the_row(self):
+        rc, out = self.run_live(1, 2, "--growth-only")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("note (stale, red on the daily run): stale: ALICE-X/preflight.sh: 1 now, baseline 2", out)
+        self.assertIn("stale-row: audit-ignore conformance/audit-ignore-flags-baseline.toml ALICE-X/preflight.sh "
+                      "now=1 baseline=2", out)
+
+    def test_a_lower_count_is_red_on_the_daily_run(self):
+        rc, out = self.run_live(0, 2)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("stale: ALICE-X/preflight.sh: 0 now, baseline 2", out)
+        self.assertIn("stale-row: audit-ignore conformance/audit-ignore-flags-baseline.toml ALICE-X/preflight.sh "
+                      "now=0 baseline=2", out)
+
+    def test_equal_counts_are_green_on_both_runs(self):
+        self.assertEqual(self.run_live(2, 2)[0], 0)
+        self.assertEqual(self.run_live(2, 2, "--growth-only")[0], 0)
 
 
 if __name__ == "__main__":

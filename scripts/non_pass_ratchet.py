@@ -41,6 +41,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import conformance_roster_check as crc  # noqa: E402
+import live_stale  # noqa: E402  (the push / daily split of a stale row)
 
 ROOT = HERE.parent
 BASELINE = ROOT / "conformance" / "non-pass-baseline.toml"
@@ -80,8 +81,8 @@ def load_baseline(path: Path) -> dict[str, dict]:
 
 
 def compare(read: dict[str, int], baseline: dict[str, dict], roster: set[str] | None, below_is_note: bool,
-            row_required: bool = True) -> tuple[list[str], list[str]]:
-    """(findings, notes)"""
+            row_required: bool = True, stale_rows: list[str] | None = None) -> tuple[list[str], list[str]]:
+    """(findings, notes); with `stale_rows` each count below its row adds a stale-row line (scripts/live_stale.py)"""
     findings, notes = [], []
     for repo, n in sorted(read.items()):
         if repo not in baseline:
@@ -93,6 +94,8 @@ def compare(read: dict[str, int], baseline: dict[str, dict], roster: set[str] | 
             findings.append(f"{repo}: {n} non-pass gate(s) > baseline {b} (a gate is not met that the baseline "
                             f"counts as met)")
         elif n < b:
+            if stale_rows is not None:
+                stale_rows.append(live_stale.stale_row("non-pass", "conformance/non-pass-baseline.toml", repo, n, b))
             line = f"{repo}: {n} non-pass gate(s) < baseline {b} (lower the row to {n})"
             (notes if below_is_note else findings).append(line + ("" if below_is_note else
                                                                   " in this commit: set non_pass to the count in "
@@ -158,7 +161,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-roster", action="store_true", help="with --check-baseline: rows are not release-train names")
     ap.add_argument("--gates", type=Path, default=GATES)
     ap.add_argument("--roster", type=Path, default=ROSTER)
+    live_stale.add_argument(ap)
     a = ap.parse_args(argv)
+    stale_rows: list[str] = []
     notes: list[str] = []
     try:
         if a.check_baseline:
@@ -183,7 +188,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"non_pass_ratchet: wrote {a.baseline} ({len(read)} repositories)")
                 return 0
             roster = set(crc.repo_crates(crc.load_toml(a.roster)))
-            findings, notes = compare(read, load_baseline(a.baseline), roster, below_is_note=False)
+            # (a push or dispatched run: a count below its row is a note, red on the daily run; scripts/live_stale.py)
+            findings, notes = compare(read, load_baseline(a.baseline), roster, below_is_note=a.growth_only,
+                                      stale_rows=stale_rows)
         else:
             name, n = read_one(a.only or a.private, a.gates)
             read = {name: n}
@@ -201,6 +208,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"note: {n}")
     for f in findings:
         print(f"found: {f}")
+    for line in stale_rows:
+        print(line)
     print(f"non_pass_ratchet: {len(read)} repositor{'y' if len(read) == 1 else 'ies'} compared, "
           f"{sum(read.values())} non-pass gate(s) in all, {len(findings)} finding(s)")
     return 1 if findings else 0

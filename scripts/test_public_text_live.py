@@ -125,6 +125,29 @@ class Live(Base):
         self.assertEqual(len(pl.load_baseline(self.baseline.read_text(encoding="utf-8"))), 1)
         self.assertEqual(self.run_live()[0], 0)
 
+    def test_growth_is_red_on_a_push_run(self):
+        self.run_live("--write")
+        self.w.repo("ALICE-A", {"src/lib.rs": f"// {LINK}\n"})
+        code, out = self.run_live("--growth-only")
+        self.assertEqual(code, 1, out)
+        self.assertIn("found: ALICE-A: src/lib.rs:", out)
+
+    def test_a_fixed_finding_is_green_on_a_push_run_and_red_on_the_daily_run(self):
+        # (scripts/live_stale.py: a stale entry is a note on a push or dispatched run, red on the daily run, and
+        # every run names it by its key in a stale-row line)
+        self.run_live("--write")
+        self.w.repo("ALICE-B", {"docs/x.md": "the row\n"})
+        code, out = self.run_live("--growth-only")
+        self.assertEqual(code, 0, out)
+        self.assertIn("note (stale, red on the daily run): found: stale baseline entry", out)
+        rows = [ln for ln in out.splitlines() if ln.startswith("stale-row: public-text ")]
+        self.assertEqual(len(rows), 1, out)
+        self.assertRegex(rows[0], r"^stale-row: public-text conformance/public-text-baseline.toml [0-9a-f]{64} "
+                                  r"now=0 baseline=1$")
+        code, out = self.run_live()
+        self.assertEqual(code, 1, out)
+        self.assertIn("stale-row: public-text ", out)
+
     def test_shrink_lowers_a_count_and_the_removed_one_cannot_come_back(self):
         self.w.repo("ALICE-B", {"README.md": f"see {LINK}\nand {LINK}\n"})
         self.run_live("--write")
