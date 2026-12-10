@@ -57,6 +57,16 @@ class Rules(unittest.TestCase):
         self.assertEqual(len(out), 1)
         self.assertIn("lower the baseline", out[0])
 
+    def test_a_fall_is_a_note_on_a_push_run_and_names_the_row(self):
+        # (scripts/live_stale.py: a push or dispatched run fails only on growth)
+        stale, rows = [], []
+        self.assertEqual(sl.compare({"A": scan(hashmap=1)}, {"A": row(hashmap=2)}, stale=stale, stale_rows=rows), [])
+        self.assertIn("lower the baseline", stale[0])
+        self.assertEqual(rows, ["stale-row: structural-lint conformance/structural-lint-baseline.toml "
+                                "repo.A.hashmap now=1 baseline=2"])
+        out = sl.compare({"A": scan(print=5)}, {"A": row(print=4)}, stale=[], stale_rows=[])
+        self.assertIn("print 5 > baseline 4", out[0])
+
     def test_libm_is_not_gated(self):
         self.assertEqual(sl.compare({"A": scan(**{"libm-transcendental": 40})}, {"A": row()}), [])
 

@@ -38,6 +38,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import conformance_roster_check as crc  # noqa: E402
+import live_stale  # noqa: E402  (the push / daily split of a stale row)
 
 ROOT = HERE.parent
 BASELINE = ROOT / "conformance" / "pass-anchor-baseline.toml"
@@ -73,7 +74,10 @@ def load_baseline(path: Path = BASELINE) -> dict[str, int]:
     return out
 
 
-def compare(read: dict[str, list[str]], baseline: dict[str, int], roster: set[str]) -> list[str]:
+def compare(read: dict[str, list[str]], baseline: dict[str, int], roster: set[str],
+            stale: list[str] | None = None, stale_rows: list[str] | None = None) -> list[str]:
+    """findings; with `stale` (a push or dispatched run, scripts/live_stale.py) a count below its row goes there
+    instead, and every count below its row adds a stale-row line to `stale_rows`"""
     findings = []
     for repo, gates in sorted(read.items()):
         n = len(gates)
@@ -83,7 +87,11 @@ def compare(read: dict[str, list[str]], baseline: dict[str, int], roster: set[st
             findings.append(f"{repo}: {n} unanchored pass > baseline {baseline[repo]} (a pass without an anchor: "
                             f"{', '.join(gates)})")
         elif n < baseline[repo]:
-            findings.append(f"{repo}: {n} unanchored pass < baseline {baseline[repo]} (lower the baseline in this commit)")
+            (findings if stale is None else stale).append(
+                f"{repo}: {n} unanchored pass < baseline {baseline[repo]} (lower the baseline in this commit)")
+            if stale_rows is not None:
+                stale_rows.append(live_stale.stale_row("pass-anchor", "conformance/pass-anchor-baseline.toml", repo, n,
+                                                       baseline[repo]))
     for repo in sorted(set(baseline) - roster):
         findings.append(f"{repo}: a row for a repository the roster does not list")
     return findings
@@ -123,7 +131,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--write-baseline", action="store_true")
     ap.add_argument("--check-baseline", action="store_true", help="the baseline's form and rows only, no repository read")
     ap.add_argument("--baseline", type=Path, default=BASELINE)
+    live_stale.add_argument(ap)
     a = ap.parse_args(argv)
+    stale: list[str] | None = [] if a.growth_only else None
+    stale_rows: list[str] = []
     try:
         roster = set(crc.repo_crates(crc.load_toml(ROSTER)))
         if a.check_baseline:
@@ -141,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise crc.InputError(f"--only {a.only}: no committed {crc.MANIFEST}")
             read = {name: unanchored(text)}
             baseline = load_baseline(a.baseline)
-            findings = compare(read, {name: baseline[name]} if name in baseline else {}, {name})
+            findings = compare(read, {name: baseline[name]} if name in baseline else {}, {name}, stale, stale_rows)
         else:
             read = read_all(a.owner, a.source, sorted(roster))
             if a.write_baseline:
@@ -150,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
                 a.baseline.write_text(render({r: len(g) for r, g in read.items()}), encoding="utf-8")
                 print(f"pass_anchor_ratchet: wrote {a.baseline} ({len(read)} repositories)")
                 return 0
-            findings = compare(read, load_baseline(a.baseline), roster)
+            findings = compare(read, load_baseline(a.baseline), roster, stale, stale_rows)
     except (crc.InputError, tomllib.TOMLDecodeError, OSError, KeyError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -159,6 +170,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     for f in findings:
         print(f"found: {f}")
+    for f in stale or []:
+        print(f"note (stale, red on the daily run): {f}")
+    for line in stale_rows:
+        print(line)
     total = sum(len(g) for g in read.values())
     print(f"pass_anchor_ratchet: {len(read)} manifests read, {total} unanchored pass in all, {len(findings)} finding(s)")
     return 1 if findings else 0

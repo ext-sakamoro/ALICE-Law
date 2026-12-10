@@ -30,6 +30,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import holder_live as hl  # noqa: E402
+import live_stale  # noqa: E402  (the push / daily split of a stale row)
 import audit_ignore_check as aic  # noqa: E402
 
 GITHUB = "https://github.com/"
@@ -106,15 +107,22 @@ def write_baseline(path: Path, counts: Counter) -> None:
     path.write_text(HEADER + "[flags]\n" + rows, encoding="utf-8")
 
 
-def compare(counts: Counter, base: dict[str, int]) -> list[str]:
-    out = []
+def compare_split(counts: Counter, base: dict[str, int]) -> tuple[list[str], list[str], list[str]]:
+    """(growth, stale, stale-row lines): a count above its row, a count below it (scripts/live_stale.py)"""
+    out, stale, rows = [], [], []
     for k in sorted(set(counts) | set(base)):
         have, want = counts.get(k, 0), base.get(k, 0)
         if have > want:
             out.append(f"found: {k}: {have} `cargo audit --ignore` flag(s) (baseline {want}; keep accepted advisories in .cargo/audit.toml)")
         elif have < want:
-            out.append(f"stale: {k}: {have} now, baseline {want} (lower the row with --write)")
-    return out
+            stale.append(f"stale: {k}: {have} now, baseline {want} (lower the row with --write)")
+            rows.append(live_stale.stale_row("audit-ignore", "conformance/audit-ignore-flags-baseline.toml", k, have, want))
+    return out, stale, rows
+
+
+def compare(counts: Counter, base: dict[str, int]) -> list[str]:
+    growth, stale, _ = compare_split(counts, base)
+    return growth + stale
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -124,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--local", help="NAME=DIR: read repository NAME from the checkout DIR")
     ap.add_argument("--write", action="store_true", help="rewrite the baseline from this read")
     ap.add_argument("--jobs", type=int, default=8)
+    live_stale.add_argument(ap)
     ap.add_argument("--lint-baseline", action="store_true", help="only check the baseline's form (no network)")
     a = ap.parse_args(argv)
     if a.lint_baseline:
@@ -168,10 +177,8 @@ def main(argv: list[str] | None = None) -> int:
         write_baseline(a.baseline, counts)
         print(f"audit ignore live: wrote {a.baseline} ({len(counts)} rows)")
         return 0
-    diff = compare(counts, load_baseline(a.baseline))
-    for line in diff:
-        print(line)
-    return 1 if diff else 0
+    growth, stale, rows = compare_split(counts, load_baseline(a.baseline))
+    return live_stale.report(growth, stale, rows, a.growth_only)
 
 
 if __name__ == "__main__":

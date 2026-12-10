@@ -123,8 +123,15 @@ jobs:
         env:
           ALICE_PRIVATE_NAME_HMAC_KEY: ${{ secrets.ALICE_PRIVATE_NAME_HMAC_KEY }}
           GH_TOKEN: ${{ github.token }}
-        # this repository at the commit under test (its own tree), every other one at its default branch
-        run: python3 scripts/public_text_live.py --local "${GITHUB_REPOSITORY#*/}=."
+          EVENT: ${{ github.event_name }}
+        # this repository at the commit under test (its own tree), every other one at its default branch; the daily
+        # run is red on a stale entry too (scripts/live_stale.py), a dispatched run only on growth
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            python3 scripts/public_text_live.py --local "${GITHUB_REPOSITORY#*/}=."
+          else
+            python3 scripts/public_text_live.py --local "${GITHUB_REPOSITORY#*/}=." --growth-only
+          fi
 
   # The keyed half of the public text check over every public repository's new commits
   # (scripts/public_text_commits_live.py; a repository's own CI has no key). Its own job, so another job's red does
@@ -215,9 +222,17 @@ jobs:
         run: python3 scripts/quiet_tests.py scripts/test_toolchain_pin_check.py
 
       - name: The public repositories' workflows against the baseline
+        # the daily run is red on a stale row too (scripts/live_stale.py: its stale-row lines name the row to
+        # lower); a dispatched run checks a change in flight and is red only on growth
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/toolchain_pin_live.py --local "${GITHUB_REPOSITORY#*/}=."
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            python3 scripts/toolchain_pin_live.py --local "${GITHUB_REPOSITORY#*/}=."
+          else
+            python3 scripts/toolchain_pin_live.py --local "${GITHUB_REPOSITORY#*/}=." --growth-only
+          fi
 
   # No workflow or preflight passes `--ignore` to `cargo audit` (scripts/audit_ignore_live.py): an advisory a repository
   # accepts is kept in .cargo/audit.toml (cargo audit) and deny.toml (cargo deny), one list per tool; cargo audit does not
@@ -240,9 +255,17 @@ jobs:
         run: python3 scripts/quiet_tests.py scripts/test_audit_ignore_check.py
 
       - name: The public repositories' workflows and preflight against the baseline
+        # the daily run is red on a stale row too (scripts/live_stale.py: its stale-row lines name the row to
+        # lower); a dispatched run checks a change in flight and is red only on growth
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/audit_ignore_live.py --local "${GITHUB_REPOSITORY#*/}=."
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            python3 scripts/audit_ignore_live.py --local "${GITHUB_REPOSITORY#*/}=."
+          else
+            python3 scripts/audit_ignore_live.py --local "${GITHUB_REPOSITORY#*/}=." --growth-only
+          fi
 
   # Every public repository's deny.toml sets [advisories] unmaintained = "all" and unused-ignored-advisory = "deny"
   # (scripts/deny_unmaintained_live.py): without the first, cargo-deny 0.22 checks unmaintained advisories only for the
@@ -324,9 +347,17 @@ jobs:
         run: python3 scripts/quiet_tests.py scripts/test_no_panic_ratchet.py
 
       - name: The public repositories' counts against the baseline
+        # the daily run is red on a stale row too (scripts/live_stale.py: its stale-row lines name the row to lower);
+        # a dispatched run checks a change in flight and is red only on growth
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/no_panic_ratchet.py --local "${GITHUB_REPOSITORY#*/}=." --jobs 4
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            python3 scripts/no_panic_ratchet.py --local "${GITHUB_REPOSITORY#*/}=." --jobs 4
+          else
+            python3 scripts/no_panic_ratchet.py --local "${GITHUB_REPOSITORY#*/}=." --jobs 4 --growth-only
+          fi
 
   # The unanchored-pass ratchet (scripts/pass_anchor_ratchet.py, baseline in conformance/pass-anchor-baseline.toml):
   # every release-train repository's manifest at its default branch; a count of `pass` cells whose evidence names no
@@ -349,9 +380,17 @@ jobs:
 
       - name: The release-train repositories' counts against the baseline
         shell: bash
+        # the daily run is red on a stale row too (scripts/live_stale.py: its stale-row lines name the row to lower);
+        # a dispatched run checks a change in flight and is red only on growth
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/pass_anchor_ratchet.py | tee -a "$GITHUB_STEP_SUMMARY"
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            python3 scripts/pass_anchor_ratchet.py | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/pass_anchor_ratchet.py --growth-only | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
   # The structural lint ratchet (scripts/structural_lint.py, rules in lint/ast-grep, baseline in
   # conformance/structural-lint-baseline.toml): every public ALICE-* repository at its default branch (this one at
@@ -381,9 +420,17 @@ jobs:
         run: python3 scripts/quiet_tests.py scripts/test_structural_lint.py
 
       - name: The public repositories' counts against the baseline
+        # the daily run is red on a stale row too (scripts/live_stale.py: its stale-row lines name the row to lower);
+        # a dispatched run checks a change in flight and is red only on growth
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/structural_lint.py --local "${GITHUB_REPOSITORY#*/}=." --jobs 4
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            python3 scripts/structural_lint.py --local "${GITHUB_REPOSITORY#*/}=." --jobs 4
+          else
+            python3 scripts/structural_lint.py --local "${GITHUB_REPOSITORY#*/}=." --jobs 4 --growth-only
+          fi
 
   # G1 over the Law-bearing repositories (scripts/g1_coverage_live.py, baseline in
   # conformance/g1-coverage-baseline.toml): every public ALICE-* repository at its default branch (this one at

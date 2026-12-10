@@ -3,6 +3,8 @@
 baseline's form, and --only on a real git tree (a rise, a fall, at the row, and nothing read)."""
 from __future__ import annotations
 
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
@@ -46,6 +48,14 @@ class Rules(unittest.TestCase):
     def test_a_rise_and_a_fall_are_red(self):
         self.assertIn("> baseline 1", par.compare({"A": ["G1", "G2"]}, {"A": 1}, {"A"})[0])
         self.assertIn("lower the baseline", par.compare({"A": []}, {"A": 1}, {"A"})[0])
+
+    def test_a_fall_is_a_note_on_a_push_run_and_names_the_row(self):
+        # (scripts/live_stale.py: a push or dispatched run fails only on growth)
+        stale, rows = [], []
+        self.assertEqual(par.compare({"A": []}, {"A": 1}, {"A"}, stale=stale, stale_rows=rows), [])
+        self.assertIn("lower the baseline", stale[0])
+        self.assertEqual(rows, ["stale-row: pass-anchor conformance/pass-anchor-baseline.toml A now=0 baseline=1"])
+        self.assertIn("> baseline 1", par.compare({"A": ["G1", "G2"]}, {"A": 1}, {"A"}, stale=[], stale_rows=[])[0])
 
     def test_zero_refuses_any(self):
         self.assertIn("> baseline 0", par.compare({"A": ["G5"]}, {"A": 0}, {"A"})[0])
@@ -117,6 +127,22 @@ class Only(unittest.TestCase):
         self.assertEqual(self.run_only(d, 0), 1)
         self.assertEqual(self.run_only(d, 2), 1)
         self.assertEqual(self.run_only(self.repo(None), 0), 2)
+
+    def test_growth_only_through_main(self):
+        d = self.repo(manifest(G1=("pass", BARE), G2=("pass", ANCHORED)))
+        with tempfile.TemporaryDirectory() as t:
+            b = Path(t) / "b.toml"
+            b.write_text(par.render({"ALICE-T": 2}), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                push = par.main(["--only", f"ALICE-T={d}", "--baseline", str(b), "--growth-only"])
+                daily = par.main(["--only", f"ALICE-T={d}", "--baseline", str(b)])
+            self.assertEqual((push, daily), (0, 1), out.getvalue())
+            self.assertIn("stale-row: pass-anchor conformance/pass-anchor-baseline.toml ALICE-T now=1 baseline=2",
+                          out.getvalue())
+            b.write_text(par.render({"ALICE-T": 0}), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(par.main(["--only", f"ALICE-T={d}", "--baseline", str(b), "--growth-only"]), 1)
 
 
 if __name__ == "__main__":
