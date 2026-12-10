@@ -112,6 +112,17 @@ class GrowthOnly(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("stale", out)
 
+    def test_every_run_names_each_stale_entry_in_a_stale_row_line(self):
+        # (scripts/live_stale.py: the daily run's red names its follow-up; the entry is named by the baseline's own
+        # key for the repository, as the baseline does, and its kind and path)
+        base = {lfc.repo_key("a"): {("holder", "LICENSE")}}
+        fixed = {"a": ("a", set(), 2, None)}
+        want = (f"stale-row: holder conformance/holder-baseline.toml {lfc.repo_key('a')}:holder:LICENSE "
+                "now=0 baseline=1")
+        for flags in ((), ("--growth-only",)):
+            code, out = self.run_main(fixed, base, *flags)
+            self.assertIn(want, out.splitlines(), out)
+
     def test_growth_fails_on_growth_only(self):
         grown = {"a": ("a", {("holder", "LICENSE"), ("holder", "NOTICE")}, 2, None)}
         code, out = self.run_main(grown, {lfc.repo_key("a"): {("holder", "LICENSE")}}, "--growth-only")

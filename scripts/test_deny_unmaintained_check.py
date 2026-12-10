@@ -125,6 +125,18 @@ class Baseline(unittest.TestCase):
         red, _ = self.live.compare(set(), {"A/deny.toml#unmaintained"}, {}, self.NOW)
         self.assertEqual([x.split(":")[0] for x in red], ["stale"])
 
+    def test_split_a_stale_row_from_growth_and_name_it(self):
+        # (scripts/live_stale.py: a stale row past its grace is red on the daily run, a note on a push or dispatched
+        # run, and named in a stale-row line; growth stays red on both; a row in its grace is a prune line only)
+        growth, stale, prune, rows = self.live.compare_split(
+            {"B/deny.toml#unmaintained"}, {"A/deny.toml#unused-ignored", "C/deny.toml#unmaintained"},
+            {"A/deny.toml": self.NOW - 8 * self.DAY, "C/deny.toml": self.NOW - self.DAY}, self.NOW)
+        self.assertEqual([x.split(":")[0] for x in growth], ["found"])
+        self.assertEqual([x.split(":")[0] for x in stale], ["stale"])
+        self.assertEqual([x.split(":")[0] for x in prune], ["prune"])
+        self.assertEqual(rows, ["stale-row: deny-unmaintained conformance/deny-unmaintained-baseline.toml "
+                                "A/deny.toml#unused-ignored now=0 baseline=1"])
+
     def test_a_new_finding_stays_red_beside_prune_lines(self):
         red, prune = self.live.compare({"B/deny.toml#unmaintained"}, {"A/deny.toml#unmaintained"},
                                        {"A/deny.toml": self.NOW - self.DAY}, self.NOW)

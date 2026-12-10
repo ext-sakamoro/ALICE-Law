@@ -55,7 +55,16 @@ jobs:
 
       - name: The release-train repositories' non-pass counts against the baseline
         shell: bash
-        run: python3 scripts/non_pass_ratchet.py --states "$RUNNER_TEMP/states.json" | tee -a "$GITHUB_STEP_SUMMARY"
+        # the daily run is red on a count below its row too (scripts/live_stale.py: its stale-row lines name the row
+        # to lower); a push or dispatched run checks a change in flight and is red only on growth
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            python3 scripts/non_pass_ratchet.py --states "$RUNNER_TEMP/states.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/non_pass_ratchet.py --states "$RUNNER_TEMP/states.json" --growth-only | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       # a push run skips the jobs below that read every public repository; a green push run must not be read as
       # their count, so the job summary names them (read from this file)
@@ -289,9 +298,17 @@ jobs:
         run: python3 scripts/quiet_tests.py scripts/test_deny_unmaintained_check.py
 
       - name: The public repositories' deny.toml against the baseline
+        # the daily run is red on a stale row too (scripts/live_stale.py: its stale-row lines name the row to
+        # lower); a dispatched run checks a change in flight and is red only on growth
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/deny_unmaintained_live.py --local "${GITHUB_REPOSITORY#*/}=."
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            python3 scripts/deny_unmaintained_live.py --local "${GITHUB_REPOSITORY#*/}=."
+          else
+            python3 scripts/deny_unmaintained_live.py --local "${GITHUB_REPOSITORY#*/}=." --growth-only
+          fi
 
   # Every alice-* dependency comes from its repository's main branch (scripts/branch_main_live.py): each public
   # repository's tracked Cargo.toml (git with branch = "main", no rev / tag, no registry release) and Cargo.lock
