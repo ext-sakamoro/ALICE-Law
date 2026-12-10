@@ -26,6 +26,10 @@ source = { repo = "ALICE-Analytics", rev = "f14743deb104a2c59041e748812c067cdc05
 repos = ["ALICE-Analytics", "ALICE-Channel", "ALICE-Crypto", "ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-Ephemeris", "ALICE-Font", "ALICE-Identity", "ALICE-Kinematics", "ALICE-LLM", "ALICE-LOL", "ALICE-ML", "ALICE-Markup", "ALICE-OS-Keystore", "ALICE-Physics", "ALICE-SDF", "ALICE-Sync", "ALICE-Zip"]
 
 [[file]]
+path = ".github/workflows/lock-audit.yml"
+own = "each repository's own lock audit workflow: repositories cut from one template have the same bytes without sharing a file"
+
+[[file]]
 path = ".github/workflows/public-text.yml"
 sha256 = "747eae6b8f672e52c24de5aaf55aeb2af4d7f2c695f6f4c878d08d6948e5e7ab"
 source = { repo = "ALICE-Analytics", rev = "f14743deb104a2c59041e748812c067cdc053280" }
