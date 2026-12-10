@@ -20,8 +20,6 @@
 "ALICE-ML/preflight.sh" = 3
 "ALICE-ML/security-audit.yml" = 3
 "ALICE-Physics/security-audit.yml" = 2
-"ALICE-SDF/preflight.sh" = 1
-"ALICE-SDF/security-audit.yml" = 1
 "ALICE-Search/preflight.sh" = 1
 "ALICE-Search/security-audit.yml" = 1
 "ALICE-Signal/preflight.sh" = 6
