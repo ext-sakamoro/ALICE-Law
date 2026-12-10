@@ -245,7 +245,8 @@ repos = ["ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-LOL", "ALICE-Physics"
 
 [[file]]
 path = "scripts/lock_audit.py"
-pending = { since = "2026-12-09", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "b9e451bc7a727a063f81f9e979b10deb50f11a355901b9788036ac4d3e150b53", owner = "ALICE-Law", planned = "eff2306ed58418157e848aa7b347144f9b05ac2c", variants = { "absent" = ["ALICE-Browser", "ALICE-Eco-System", "ALICE-GameEngine", "ALICE-Kinematics", "ALICE-SDF"], "b9e451bc7a727a063f81f9e979b10deb50f11a355901b9788036ac4d3e150b53" = ["ALICE-Law"] } }
+sha256 = "b9e451bc7a727a063f81f9e979b10deb50f11a355901b9788036ac4d3e150b53"
+source = { repo = "ALICE-Browser", rev = "323181bc2cf9b5d1f80a7ff6431897c3812b9904" }
 repos = ["ALICE-Browser", "ALICE-Eco-System", "ALICE-GameEngine", "ALICE-Kinematics", "ALICE-Law", "ALICE-SDF"]
 
 [[file]]
@@ -486,7 +487,8 @@ repos = ["ALICE-DB", "ALICE-DetMath", "ALICE-Edge", "ALICE-LOL", "ALICE-Physics"
 
 [[file]]
 path = "scripts/test_lock_audit.py"
-pending = { since = "2026-12-09", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "a63f23f371e47f3ba298566ab79182baa6592180e3ba702a7222f7e545188c82", owner = "ALICE-Law", planned = "8e6ef40f3cc822ce257925edc030b93f1b2d0af5", variants = { "a63f23f371e47f3ba298566ab79182baa6592180e3ba702a7222f7e545188c82" = ["ALICE-Law"], "absent" = ["ALICE-Browser", "ALICE-Eco-System", "ALICE-GameEngine", "ALICE-Kinematics", "ALICE-SDF"] } }
+sha256 = "a63f23f371e47f3ba298566ab79182baa6592180e3ba702a7222f7e545188c82"
+source = { repo = "ALICE-Browser", rev = "323181bc2cf9b5d1f80a7ff6431897c3812b9904" }
 repos = ["ALICE-Browser", "ALICE-Eco-System", "ALICE-GameEngine", "ALICE-Kinematics", "ALICE-Law", "ALICE-SDF"]
 
 [[file]]
