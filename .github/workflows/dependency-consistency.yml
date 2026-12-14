@@ -462,6 +462,19 @@ jobs:
           "$py" scripts/test_subprocess_encoding_check.py
           "$py" scripts/subprocess_encoding_check.py
 
+      # G15: the crates run the surface-claims checker (fetched at a pin) in their own 3-OS jobs, so its tests run
+      # on the same three; the run fails when no test ran
+      - name: Test the surface-claims check (G15) on this OS
+        shell: bash
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" scripts/test_surface_claims_check.py > g15-tests.log 2>&1 && rc=0 || rc=$?
+          cat g15-tests.log
+          n=$(sed -n 's/^Ran \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p' g15-tests.log)
+          echo "surface-claims tests run: ${n:-0}"
+          [ "${n:-0}" -gt 0 ] || { echo "::error::no surface-claims test ran"; exit 1; }
+          exit "$rc"
+
       # the shared harness the crates' checker tests judge their cases with: a crash is reported
       # as a crash (also with the expected exit code and text), a failing case names its text
       - name: Test the checker case harness

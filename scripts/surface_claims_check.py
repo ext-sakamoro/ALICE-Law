@@ -45,7 +45,7 @@ import re
 import subprocess
 import sys
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 VOCABULARY = ("rust", "browser", "wasi", "c", "python", "unity", "unreal")
 BUILT_IN_CI = ("browser", "wasi", "c", "python")
@@ -169,13 +169,13 @@ def push_triggered(text: str) -> bool:
 def crates(repo: Path, files: list[str]) -> list[dict]:
     res = []
     for rel in files:
-        if Path(rel).name != "Cargo.toml":
+        if PurePosixPath(rel).name != "Cargo.toml":
             continue
         data = tomllib.loads(read(repo, rel))
         pkg = data.get("package")
         if not isinstance(pkg, dict) or "name" not in pkg:
             continue
-        d = str(Path(rel).parent)
+        d = str(PurePosixPath(rel).parent)  # git paths use "/" on every platform
         d = "" if d == "." else d
         lib = (data.get("lib") or {}).get("name") or pkg["name"].replace("-", "_")
         meta = ((pkg.get("metadata") or {}).get("alice") or {})
@@ -207,7 +207,7 @@ def step_targets(step: str, cs: list[dict]) -> set[str]:
             out.add(names[m[1]])
     for m in re.finditer(r"--manifest-path(?:\s+|=)['\"]?([^\s'\"]+)", step):
         rel = "/".join(x for x in (base, m[1].removeprefix("./")) if x)
-        out.add(str(Path(rel).parent) if Path(rel).name == "Cargo.toml" else rel.strip("/"))
+        out.add(str(PurePosixPath(rel).parent) if PurePosixPath(rel).name == "Cargo.toml" else rel.strip("/"))
     if out:
         return {"" if d == "." else d for d in out}
     if base in dirs:
@@ -253,13 +253,13 @@ def detect(repo: Path, files: list[str], crate: dict, others: list[str], workflo
     for rel in files:
         if rel.endswith(".cs") and not rel.endswith(".Build.cs") and crate["lib"] in dllimport_names(read(repo, rel)):
             found.setdefault("unity", []).append(rel)
-    plugins = {str(Path(r).parent) for r in files if r.endswith(".uplugin")}
+    plugins = {str(PurePosixPath(r).parent) for r in files if r.endswith(".uplugin")}
     for rel in files:
         if rel.endswith(".Build.cs") and any(under(rel, p) for p in plugins) and crate["lib"] in read(repo, rel):
             found.setdefault("unreal", []).append(rel)
     if "c" in found:
         for rel in files:
-            parts = Path(rel).parts[:-1]
+            parts = PurePosixPath(rel).parts[:-1]
             if rel.endswith(".h") and any(re.fullmatch(r"(?i)ue[45]|unreal[-_ a-z]*", p) for p in parts) \
                     and RX_EXTERN_C.search(read(repo, rel)):
                 found.setdefault("unreal", []).append(rel)

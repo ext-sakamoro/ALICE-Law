@@ -130,6 +130,25 @@ class Comparisons(unittest.TestCase):
         self.assertIn("engine-without-c", kinds(d))
 
 
+class WindowsPaths(unittest.TestCase):
+    """repository paths are git's, always with `/`; the checker must not split them with the platform's path type
+    (on Windows `Path(rel).parent` gave `sub\\x`, so no file of a nested crate matched `sub\\x/src/` and every
+    nested crate read declared-not-found). Reproduced on any platform by giving the checker Windows' pure path type"""
+
+    def test_a_nested_crate_is_found_with_windows_path_types(self):
+        import pathlib
+        d = base(extra={"sub/x/Cargo.toml": CARGO.format(surfaces='["rust"]').replace("alice-x", "alice-y"),
+                        "sub/x/src/lib.rs": "pub fn g() {}\n"})
+        real = scc.Path
+        scc.Path = pathlib.PureWindowsPath
+        try:
+            dirs = sorted(c["dir"] for c in scc.crates(d, scc.tracked(d)))
+        finally:
+            scc.Path = real
+        self.assertEqual(dirs, ["", "sub/x"])
+        self.assertEqual(kinds(d), [])
+
+
 class FalseForms(unittest.TestCase):
     def test_comments_and_test_modules_are_not_surfaces(self):
         lib = '// #[wasm_bindgen]\n/* #[no_mangle] extern "C" */\n#[wasm_bindgen]\npub fn f() {}\n#[cfg(test)]\nmod t {\n  #[pyfunction]\n  fn g() { let s = "}"; }\n}\n'
