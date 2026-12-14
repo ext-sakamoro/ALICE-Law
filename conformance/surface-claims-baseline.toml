@@ -175,9 +175,6 @@
 "readme" = 1
 "undeclared" = 1
 
-[repository."ALICE-SDF"]
-"ci-not-run" = 2
-
 [repository."ALICE-SIMD"]
 "ci-not-built" = 1
 "readme" = 2
