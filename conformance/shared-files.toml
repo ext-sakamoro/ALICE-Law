@@ -38,7 +38,8 @@ exempt = { "ALICE-Law" = "runs its own scripts/public_text_check.py in place; th
 
 [[file]]
 path = "scripts/advisory_hold_guard.py"
-pending = { since = "2026-12-01", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "47565bb07c755e44eec5ba8a8005011ff6e3607da53ae93290c37c7a8a5ea02e", owner = "ALICE-Kinematics", planned = "b6e372ecccd186eff2862ab6f6492aa6572f0f54", variants = { "2a510ca3a3c4a1f05aed59e85bbe4c88de0ea10837ea7ba8ae6d3ce80f5d469e" = ["text-to-print"], "47565bb07c755e44eec5ba8a8005011ff6e3607da53ae93290c37c7a8a5ea02e" = ["ALICE-Cloud-Gateway", "ALICE-Container", "ALICE-Kinematics", "ALICE-OS-Keystore", "ALICE-Queue"] } }
+sha256 = "47565bb07c755e44eec5ba8a8005011ff6e3607da53ae93290c37c7a8a5ea02e"
+source = { repo = "ALICE-Cloud-Gateway", rev = "d8257da27550618dee48ba1585a2fc2c07163dcf" }
 repos = ["ALICE-Cloud-Gateway", "ALICE-Container", "ALICE-Kinematics", "ALICE-OS-Keystore", "ALICE-Queue", "text-to-print"]
 
 [[file]]
@@ -136,8 +137,7 @@ repos = ["ALICE-DB", "ALICE-DetMath", "ALICE-Law", "ALICE-Physics"]
 
 [[file]]
 path = "scripts/ci_test_coverage_check.py"
-sha256 = "04d22868fdd37fa9e5e09889524fa0f32e22ed205b867f0d46fea1f5b09b9e86"
-source = { repo = "ALICE-LLM", rev = "f6abc9dadb4481c115f05e99769e35d5a8323b61" }
+pending = { since = "2026-12-15", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "3ffc11e514aaf125f3d0280f6de6b8bba4799a1bc88c6012adc0a94afae15179", owner = "ALICE-SDF", planned = "7c409f1cd88e08963a79f3a9509201b0c8f29978", moved_from = { planned = "566a8cd97b711962cff334379d578acd402798e2", target = "04d22868fdd37fa9e5e09889524fa0f32e22ed205b867f0d46fea1f5b09b9e86" }, first_move = true, variants = { "04d22868fdd37fa9e5e09889524fa0f32e22ed205b867f0d46fea1f5b09b9e86" = ["ALICE-LLM", "ALICE-SDF"] } }
 repos = ["ALICE-LLM", "ALICE-SDF"]
 
 [[file]]
@@ -341,7 +341,8 @@ repos = ["ALICE-Analytics", "ALICE-DB", "ALICE-Edge", "ALICE-SIMD", "ALICE-Text"
 
 [[file]]
 path = "scripts/test_advisory_hold_guard.py"
-pending = { since = "2026-12-01", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "7c6edbf32aa40452a2864da3c9e614dfcaabd2a1e53d959333ed97a538357b66", owner = "ALICE-Kinematics", planned = "1465b434f7b8c926fd452a0c18095620c7753760", variants = { "7c6edbf32aa40452a2864da3c9e614dfcaabd2a1e53d959333ed97a538357b66" = ["ALICE-Cloud-Gateway", "ALICE-Container", "ALICE-Kinematics", "ALICE-OS-Keystore", "ALICE-Queue"], "e5c4273ac113916f82c58bd98b0c3c0a077743da660059ae4ea046daf46b1675" = ["text-to-print"] } }
+sha256 = "7c6edbf32aa40452a2864da3c9e614dfcaabd2a1e53d959333ed97a538357b66"
+source = { repo = "ALICE-Cloud-Gateway", rev = "d8257da27550618dee48ba1585a2fc2c07163dcf" }
 repos = ["ALICE-Cloud-Gateway", "ALICE-Container", "ALICE-Kinematics", "ALICE-OS-Keystore", "ALICE-Queue", "text-to-print"]
 
 [[file]]
@@ -400,8 +401,7 @@ repos = ["ALICE-DB", "ALICE-DetMath", "ALICE-Law", "ALICE-Physics"]
 
 [[file]]
 path = "scripts/test_ci_test_coverage_check.py"
-sha256 = "85100445bb51f76e07789071538bc805d9276c466c66cb778b9fa8a1e86ff119"
-source = { repo = "ALICE-LLM", rev = "f6abc9dadb4481c115f05e99769e35d5a8323b61" }
+pending = { since = "2026-12-15", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "3af27b600afc08c83710baa2080efc8a6a6f54cac7d604f94a8db6ee8937bfb9", owner = "ALICE-SDF", planned = "63e43928a952496025805afe9a475b4895bd8c60", moved_from = { planned = "204501de73c403a730513d00d76e7389d6638d2c", target = "85100445bb51f76e07789071538bc805d9276c466c66cb778b9fa8a1e86ff119" }, first_move = true, variants = { "85100445bb51f76e07789071538bc805d9276c466c66cb778b9fa8a1e86ff119" = ["ALICE-LLM", "ALICE-SDF"] } }
 repos = ["ALICE-LLM", "ALICE-SDF"]
 
 [[file]]
@@ -628,7 +628,7 @@ repos = ["ALICE-Analytics", "ALICE-DB", "ALICE-DetMath", "ALICE-LOL", "ALICE-Law
 
 [[file]]
 path = "scripts/tests_ran_check.py"
-pending = { since = "2026-12-08", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "aaeea7357fcad68fdb0634a26a099953e9144f907dac8943a4c999121c9ffa93", owner = "ALICE-Law", planned = "02716578fd3d530a5ad66bf3568d101d0068579c", moved_from = { planned = "e0efdfc874e448f25522a3d6a7494b19dddd89db", target = "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" }, first_move = true, variants = { "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" = ["ALICE-Law", "ALICE-Text"] } }
+pending = { since = "2026-12-08", exit = "every listed repository's main has the bytes the registry row moves to (its target)", target = "aaeea7357fcad68fdb0634a26a099953e9144f907dac8943a4c999121c9ffa93", owner = "ALICE-Law", planned = "02716578fd3d530a5ad66bf3568d101d0068579c", moved_from = { planned = "e0efdfc874e448f25522a3d6a7494b19dddd89db", target = "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" }, variants = { "1fe67f378f9154703fcc1095016ecc533a0448e1d4b3999a423701e5b051a5f7" = ["ALICE-Text"], "aaeea7357fcad68fdb0634a26a099953e9144f907dac8943a4c999121c9ffa93" = ["ALICE-Law"] } }
 repos = ["ALICE-Law", "ALICE-Text"]
 
 [[file]]
