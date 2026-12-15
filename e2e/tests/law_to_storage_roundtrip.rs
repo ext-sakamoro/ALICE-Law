@@ -185,6 +185,24 @@ fn thermal_residuals() -> Vec<f32> {
         .collect()
 }
 
+/// A world step across the accepted Physics majors: 5 returns `()` and 6 returns
+/// `Result<(), StepError>`, so the step outcome is read the same way on both
+trait StepOutcome {
+    fn into_step_result(self) -> Result<(), String>;
+}
+
+impl StepOutcome for () {
+    fn into_step_result(self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+impl<E: std::fmt::Debug> StepOutcome for Result<(), E> {
+    fn into_step_result(self) -> Result<(), String> {
+        self.map_err(|e| format!("{e:?}"))
+    }
+}
+
 /// A distance field at a fixed distance (a signed zero here), so two of them meet
 /// with equal zeros in a union
 struct ConstantField(f32);
@@ -316,7 +334,9 @@ fn world() -> (Vec<f64>, Vec<u8>) {
     let mut values = Vec::new();
     let mut raw = Vec::new();
     for _ in 0..WORLD_FRAMES {
-        world.step(dt);
+        world.step(dt).into_step_result().expect(
+            "the e2e world has no participants and no walled fields, so a step is never refused",
+        );
         for b in WORLD_BODIES {
             let p = world.bodies[b].position;
             for c in [p.x, p.y, p.z] {
