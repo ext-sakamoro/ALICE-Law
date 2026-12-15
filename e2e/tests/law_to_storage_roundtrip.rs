@@ -203,6 +203,19 @@ impl<E: std::fmt::Debug> StepOutcome for Result<(), E> {
     }
 }
 
+/// The step adapter keeps a refusal: an `Err` stays an `Err` carrying its reason, and
+/// the `()` of a Physics 5 step reads as `Ok`
+#[test]
+fn a_refused_step_reads_as_an_error_with_its_reason() {
+    let refused = Err::<(), &str>("x").into_step_result();
+    assert!(
+        matches!(&refused, Err(reason) if reason.contains('x')),
+        "{refused:?}"
+    );
+    assert_eq!(().into_step_result(), Ok(()));
+    assert_eq!(Ok::<(), &str>(()).into_step_result(), Ok(()));
+}
+
 /// A distance field at a fixed distance (a signed zero here), so two of them meet
 /// with equal zeros in a union
 struct ConstantField(f32);
@@ -334,6 +347,10 @@ fn world() -> (Vec<f64>, Vec<u8>) {
     let mut values = Vec::new();
     let mut raw = Vec::new();
     for _ in 0..WORLD_FRAMES {
+        #[allow(
+            clippy::unit_arg,
+            reason = "on Physics 5 the step returns (), which the adapter reads as Ok"
+        )]
         world.step(dt).into_step_result().expect(
             "the e2e world has no participants and no walled fields, so a step is never refused",
         );
