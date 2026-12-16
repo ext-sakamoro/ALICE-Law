@@ -17,6 +17,7 @@ workflows are the interface, so changes to what they check are recorded here.
 - 共有 file の表: `scripts/tests_ran_check.py` の行を次の bytes (02716578) への planned に置く (ALICE-Law が先に取り、ALICE-Text が追う) id_move_check の 2 行の variants を各 main の現状に合わせる
 - 共有 file の表: `scripts/workflow_concurrency.py` / `scripts/test_workflow_concurrency.py` / `scripts/workflow_tool_pins.py` / `scripts/test_workflow_tool_pins.py` の 4 行を uniform に戻す (表の 7 repository の main が target と同じ bytes になった、planned/ の 4 件を外し count lock 1756)
 - 共有の `scripts/workflow_concurrency.py` と試験を表の行の target へ上げ、`scripts/workflow_tool_pins.py` と試験を同じく取る (dependency-consistency.yml と preflight.sh で走らせる)
+- 依存: Cargo.lock の alice-physics と alice-physics-core を 5.0.0 から 6.0.0 (ALICE-Physics main 24ed5281) に進める `cargo update -p alice-lol -p alice-physics -p alice-sdf` で alice-lol 8f773b2e → 535c95c7、alice-sdf eedaf96b → cd4737ec (どちらも 6.0 に合わせた main)、それに伴い alice-analytics と alice-zip が各 main へ動き sha2 0.11.3 が入る alice-det-math は 53f43408 のまま
 
 ### Removed
 - `.cargo/audit.toml`: RUSTSEC-2025-0141 (bincode 2.0.1) の期限付き受け入れを外す (lock に bincode が無くなった、`scripts/lock_audit.py` は 3 lockfile 179 crate で 0 findings)

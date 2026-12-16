@@ -46,7 +46,7 @@ dependencies = [
 [[package]]
 name = "alice-analytics"
 version = "0.7.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Analytics?branch=main#d71237f6d3eb6b91bad8305bbd79a30564b4e098"
+source = "git+https://github.com/ext-sakamoro/ALICE-Analytics?branch=main#82c8bae77de2ecb9a22e198bdd5917ba7e850dcc"
 dependencies = [
  "alice-det-math",
  "alice-zip",
@@ -66,7 +66,7 @@ dependencies = [
  "getrandom",
  "hkdf",
  "hmac",
- "sha2",
+ "sha2 0.10.9",
  "x25519-dalek",
  "zeroize",
 ]
@@ -134,7 +134,7 @@ dependencies = [
 [[package]]
 name = "alice-lol"
 version = "0.5.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#8f773b2eaa82018f629f9d6d78bdf91eea77913b"
+source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#535c95c7a1b65243f6ef8a51f23d372e09f852bb"
 dependencies = [
  "alice-det-math",
  "alice-lol-layout",
@@ -143,22 +143,22 @@ dependencies = [
  "alice-sdf",
  "alice-zip",
  "glam",
- "sha2",
+ "sha2 0.10.9",
  "stacker",
 ]
 
 [[package]]
 name = "alice-lol-layout"
 version = "0.1.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#8f773b2eaa82018f629f9d6d78bdf91eea77913b"
+source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#535c95c7a1b65243f6ef8a51f23d372e09f852bb"
 dependencies = [
- "sha2",
+ "sha2 0.10.9",
 ]
 
 [[package]]
 name = "alice-lol-macro"
 version = "0.4.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#8f773b2eaa82018f629f9d6d78bdf91eea77913b"
+source = "git+https://github.com/ext-sakamoro/ALICE-LOL?branch=main#535c95c7a1b65243f6ef8a51f23d372e09f852bb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -167,26 +167,26 @@ dependencies = [
 
 [[package]]
 name = "alice-physics"
-version = "5.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Physics?branch=main#f5d93c14f8e946092f674683095c4a100cffa573"
+version = "6.0.0"
+source = "git+https://github.com/ext-sakamoro/ALICE-Physics?branch=main#24ed528134c6fca89bfc5cfbd0375c8a351ea941"
 dependencies = [
  "alice-physics-core",
 ]
 
 [[package]]
 name = "alice-physics-core"
-version = "5.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Physics?branch=main#f5d93c14f8e946092f674683095c4a100cffa573"
+version = "6.0.0"
+source = "git+https://github.com/ext-sakamoro/ALICE-Physics?branch=main#24ed528134c6fca89bfc5cfbd0375c8a351ea941"
 dependencies = [
  "alice-analytics",
  "alice-det-math",
- "sha2",
+ "sha2 0.10.9",
 ]
 
 [[package]]
 name = "alice-sdf"
 version = "7.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-SDF?branch=main#eedaf96b8a9bfe4d7dd2ebb3656d68b8d7a17597"
+source = "git+https://github.com/ext-sakamoro/ALICE-SDF?branch=main#cd4737ecaf1137c03753cc6365d338d0382eb8aa"
 dependencies = [
  "alice-det-math",
  "alice-physics",
@@ -200,7 +200,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "thiserror",
  "wide",
 ]
@@ -216,14 +216,14 @@ dependencies = [
 [[package]]
 name = "alice-zip"
 version = "0.12.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Zip?branch=main#5cd38e0df05276cb093ee3b7ad7cc971af5a94b0"
+source = "git+https://github.com/ext-sakamoro/ALICE-Zip?branch=main#f51ab175dd9398e67f52f50f7d4c7f5921212924"
 dependencies = [
  "alice-det-math",
  "flate2",
  "libm",
  "rand",
  "rand_chacha",
- "sha2",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -1284,6 +1284,17 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
  "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "digest 0.11.3",
 ]
 
 [[package]]
