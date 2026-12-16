@@ -185,7 +185,7 @@ fn thermal_residuals() -> Vec<f32> {
         .collect()
 }
 
-/// A world step across the accepted Physics majors: 5 returns `()` and 6 returns
+/// A world step across the accepted Physics majors: 5 returns `()`, 6 and 7 return
 /// `Result<(), StepError>`, so the step outcome is read the same way on both
 trait StepOutcome {
     fn into_step_result(self) -> Result<(), String>;
