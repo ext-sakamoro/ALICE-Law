@@ -372,6 +372,67 @@ class NewSince(Base):
 
 
 class Vocabulary(unittest.TestCase):
+    def test_an_english_instruction_source_is_found(self):
+        for text in ("user ruling, the gate stays", "per the User Decision A", "user instruction: keep it",
+                     "after the user's findings", "user  judgment", "user judgement", "two user rulings"):
+            if "user's" in text:
+                self.assertNotIn("instruction source", ptc.kinds(text), text)  # (a possessive is not the label)
+                continue
+            self.assertIn("instruction source", ptc.kinds(text), text)
+
+    def test_the_owner_in_brackets_is_an_instruction_source(self):
+        for text in ("architectural decision A/B/C (user)", "fixed it (User)", "決めた（ユーザー判断）", "(ユーザー)",
+                     "（user 確認）"):
+            self.assertIn("instruction source", ptc.kinds(text), text)
+        for text in ("(ユーザー固有)", "（ユーザー入力等）", "(user input)", "(username)", "(superuser)"):
+            self.assertNotIn("instruction source", ptc.kinds(text), text)
+
+    def test_an_act_by_the_user_is_an_instruction_source(self):
+        for text in ("bit-identical (confirmed by the user).", "approved by the user", "Decided  by the User"):
+            self.assertIn("instruction source", ptc.kinds(text), text)
+        for text in ("can be easily viewed by the user.", "the value chosen by the user", "set by the user",
+                     "reconfirmed by the username"):
+            self.assertNotIn("instruction source", ptc.kinds(text), text)
+
+    def test_the_user_acting_is_an_instruction_source(self):
+        for text in ("the user decided to keep it", "The user approved B", "then the user asked for a rerun"):
+            self.assertIn("instruction source", ptc.kinds(text), text)
+        for text in ("the user decides at run time", "the username approved", "the user asks for a file"):
+            self.assertNotIn("instruction source", ptc.kinds(text), text)
+
+    def test_a_user_hyphen_verb_is_an_instruction_source(self):
+        for text in ("a user-confirmed bound", "User-approved"):
+            self.assertIn("instruction source", ptc.kinds(text), text)
+        for text in ("user-facing", "user-defined", "superuser-approved"):
+            self.assertNotIn("instruction source", ptc.kinds(text), text)
+
+    def test_a_user_hyphen_noun_or_trigger_is_an_instruction_source(self):
+        for text in ("a user-decision cycle", "user-authorised execution", "User-Authorized", "publish — user-triggered."):
+            self.assertIn("instruction source", ptc.kinds(text), text)
+
+    def test_deferred_to_the_user_is_an_instruction_source(self):
+        for text in ("Decision deferred to user", "left to the user", "escalated to the User"):
+            self.assertIn("instruction source", ptc.kinds(text), text)
+        for text in ("deferred to username", "sent to the user's home"):
+            self.assertNotIn("instruction source", ptc.kinds(text), text)
+
+    def test_ordinary_user_words_are_not_an_instruction_source(self):
+        for text in ("user data is kept", "git -c user.name=x commit", "the USER env", "a user-level API"):
+            self.assertNotIn("instruction source", ptc.kinds(text), text)
+
+    def test_user_level_is_left_unflagged_by_choice(self):
+        # (pinned: a user-level config file is ordinary wording; 2 such lines in the public trees, 2026-12-22)
+        self.assertNotIn("instruction source", ptc.kinds("a user-level file there would accept advisories"))
+
+    def test_a_bare_ruling_word_is_not_an_instruction_source(self):
+        for text in ("ruling out the second case", "the O6 裁定", "裁定", "decision A", "a ruling on the bound"):
+            self.assertNotIn("instruction source", ptc.kinds(text), text)
+
+    def test_english_words_inside_other_words_are_not_an_instruction_source(self):
+        for text in ("superuser decisions are logged", "user decisionmaker", "username rulings", "user rule",
+                     "the decision of the user", "user-facing finding"):
+            self.assertNotIn("instruction source", ptc.kinds(text), text)
+
     def test_every_hash_is_a_sha256(self):
         self.assertTrue(ptc.PRIVATE_NAME_HASHES)
         self.assertTrue(all(len(h) == 64 and int(h, 16) >= 0 for h in ptc.PRIVATE_NAME_HASHES))

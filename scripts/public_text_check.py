@@ -186,7 +186,29 @@ FORBIDDEN = [
                                  r"|(?<![A-Za-z\-])(?i:memory|memo)\s*`[A-Za-z0-9_\-]+(?:\.md)?`"
                                  # numbered entries of an internal pitfall catalogue / CI template
                                  r"|罠\s*#\s*\d+|canonical\s+(?:CI\s+)?template")),
-    ("instruction source", re.compile(r"user\s*(?:指示|裁定|指摘|判断)")),
+    # the same in English ("user ruling", "per the user's instruction" is not this form; "user decision A"
+    # is): 0 hits in the commit messages of 10 public repositories (55k lines) besides two that were this, and
+    # 12 lines in two public trees that were this too (2026-12-22)
+    ("instruction source", re.compile(r"user\s*(?:指示|裁定|指摘|判断)"
+                                      r"|(?<![A-Za-z])(?i:user)\s+(?i:rulings?|instructions?|findings?|judg(?:e)?ments?"
+                                      r"|decisions?)(?![A-Za-z])"
+                                      # the owner named after the word or alone (2026-12-22): "decision A (user)",
+                                      # "（ユーザー判断）", "confirmed by the user", "the user approved",
+                                      # "user-confirmed"; a bare "ruling" / "裁定" / "decision A" is not one, nor
+                                      # "chosen by the user" or "（ユーザー固有）" (product wording; 0 hits of these
+                                      # forms in 10 public trees and their 55k message lines besides the 2 that
+                                      # were this)
+                                      r"|[(（]\s*(?:ユーザー?|(?i:user))\s*(?:確認|承認|判断|裁定|指示|決定|の判断|の指示)?\s*[)）]"
+                                      r"|(?<![A-Za-z])(?i:decided|approved|confirmed|asked|ruled|instructed|requested"
+                                      r"|agreed|chose)\s+(?i:by\s+the\s+user)(?![A-Za-z])"
+                                      r"|(?<![A-Za-z])(?i:the\s+user)\s+(?i:decided|approved|confirmed|asked|ruled"
+                                      r"|instructed|requested|agreed|chose)(?![A-Za-z])"
+                                      r"|(?<![A-Za-z])(?i:user)-(?i:confirmed|approved|decided|ruled|requested|authori[sz]ed"
+                                      r"|triggered|decisions?|rulings?|instructions?|judg(?:e)?ments?)(?![A-Za-z])"
+                                      # "deferred to user"; "user-level" stays out (a user-level config file is
+                                      # ordinary: 2 such lines in the public trees)
+                                      r"|(?<![A-Za-z])(?i:deferred|left|escalated|referred)\s+to\s+(?i:the\s+)?(?i:user)"
+                                      r"(?![A-Za-z])")),
     # a user's home directory names the user ("/Users/<name>/", "/home/<name>/"); placeholders
     # and the CI runner's home are not a name
     # a path token only: at the start of a line or after whitespace, a quote, `=`, a bracket, `:`,
