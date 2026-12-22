@@ -186,7 +186,31 @@ FORBIDDEN = [
                                  r"|(?<![A-Za-z\-])(?i:memory|memo)\s*`[A-Za-z0-9_\-]+(?:\.md)?`"
                                  # numbered entries of an internal pitfall catalogue / CI template
                                  r"|罠\s*#\s*\d+|canonical\s+(?:CI\s+)?template")),
-    ("instruction source", re.compile(r"user\s*(?:指示|裁定|指摘|判断)")),
+    # the same in English ("user ruling", "per the user's instruction" is not this form; "user decision A"
+    # is): 0 hits in the commit messages of 10 public repositories (55k lines) besides two that were this, and
+    # 12 lines in two public trees that were this too (2026-12-22)
+    ("instruction source", re.compile(r"user\s*(?:指示|裁定|指摘|判断)"
+                                      r"|(?<![A-Za-z])(?i:user)\s+(?i:rulings?|instructions?|findings?|judg(?:e)?ments?"
+                                      r"|decisions?)(?![A-Za-z])"
+                                      # the owner named after the word or alone (2026-12-22). Each form is narrowed so
+                                      # that ordinary code and API prose stays clear: "login(user)", "left to the
+                                      # user", "the user asked for 3 frames", "user-triggered events" are not one
+                                      # a bracket with a ruling word: "（ユーザー判断）", "(user 確認)"
+                                      r"|[(（]\s*(?:ユーザー?|(?i:user))\s*(?:確認|承認|判断|裁定|指示|決定|の判断|の指示)\s*[)）]"
+                                      # a bare "(user)" only after a space: "decision A/B/C (user)" (not "f(user)")
+                                      r"|(?<=\s)[(（]\s*(?:ユーザー?|(?i:user))\s*[)）]"
+                                      # "(confirmed by the user)" as a bracketed aside
+                                      r"|[(（]\s*(?i:confirmed|approved|decided|ruled|instructed)\s+(?i:by\s+the\s+user)\s*[)）]"
+                                      r"|(?<![A-Za-z])(?i:decided|approved|ruled|instructed)\s+(?i:by\s+the\s+user)(?![A-Za-z])"
+                                      r"|(?<![A-Za-z])(?i:the\s+user)\s+(?i:decided|approved|ruled|instructed)(?![A-Za-z])"
+                                      r"|(?<![A-Za-z])(?i:user)-(?i:confirmed|approved|decided|ruled|authori[sz]ed"
+                                      r"|decisions?|rulings?|instructions?|judg(?:e)?ments?)(?![A-Za-z])"
+                                      # "— user-triggered." only where the clause ends ("user-triggered events" is UI prose)
+                                      r"|(?<![A-Za-z])(?i:user)-(?i:triggered|requested)(?=\s*(?:[.,;:)）]|$))"
+                                      # "Decision deferred to user": a ruling word handed to the owner ("left to the
+                                      # user" alone is API prose); "user-level" stays out (a user-level config file)
+                                      r"|(?<![A-Za-z])(?i:decisions?|rulings?|judg(?:e)?ments?)\s+(?i:deferred|left"
+                                      r"|escalated|referred)\s+to\s+(?i:the\s+)?(?i:user)(?![A-Za-z])")),
     # a user's home directory names the user ("/Users/<name>/", "/home/<name>/"); placeholders
     # and the CI runner's home are not a name
     # a path token only: at the start of a line or after whitespace, a quote, `=`, a bracket, `:`,
