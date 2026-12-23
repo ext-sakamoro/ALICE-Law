@@ -38,7 +38,7 @@ jobs:
           python3 scripts/main_mode.py patch "$RUNNER_TEMP/core"
           (cd e2e && cargo generate-lockfile)
           python3 scripts/main_mode.py verify
-          (cd e2e && cargo tree --locked -e normal --prefix none | grep -E '^alice-physics(-core)? v' | sort -u) | tee physics.txt
+          (cd e2e && cargo tree --locked -e normal --prefix none | sed 's, (\*)$,,' | grep -E '^alice-physics(-core)? v' | sort -u) | tee physics.txt
           test "$(grep -c 'v8\.0\.0 ' physics.txt)" -eq 2 && test "$(wc -l < physics.txt)" -eq 2
       - name: Test
         working-directory: e2e
@@ -61,6 +61,6 @@ jobs:
           } > .cargo/config.toml
           cat .cargo/config.toml
           cargo generate-lockfile
-          cargo tree --locked -e normal --prefix none | grep -E '^alice-(physics|physics-core|sdf|lol) v' | sort -u | tee root.txt
+          cargo tree --locked -e normal --prefix none | sed 's, (\*)$,,' | grep -E '^alice-(physics|physics-core|sdf|lol) v' | sort -u | tee root.txt
           test "$(grep -cE '^alice-physics(-core)? v' root.txt)" -eq 2 && test "$(grep -c 'v8\.0\.0 ' root.txt)" -eq 2
           cargo check --locked
