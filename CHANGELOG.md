@@ -12,6 +12,7 @@ workflows are the interface, so changes to what they check are recorded here.
 
 ### Changed
 - `scripts/public_text_check.py` の `PENDING_ALLOWED`: 最終日 (2026-12-23) を過ぎて 0 行しか許していない ALICE-Font の 1 件を外す (表は空になる) 行がまだ main に無いまま期限が来たので、ALICE-Font の push の検査が内容によらず止まっていた その行が着地する時に、新しい commit と最終日で足し直す 予定の許可の動きは、試験の中で作る許可が見る
+- 依存: alice-physics の要求を `>=4, <8` から `>=4, <9` にする (Cargo.toml と e2e/Cargo.toml) Cargo.lock は alice-physics 6.0.0 のまま動かさない
 - 依存: alice-physics の要求を `>=4, <7` から `>=4, <8` にする (Cargo.toml と e2e/Cargo.toml) Cargo.lock は alice-physics 6.0.0 のまま動かさない
 - 依存: alice-physics の要求を `>=4, <6` から `>=4, <7` にする (Cargo.toml と e2e/Cargo.toml) alice-physics 6.0.0 では world の `step` が `Result<(), StepError>` を返すので、e2e の world は step の結果を 5 (`()`) と 6 (`Result`) の両方で読む試験内の trait で受け、拒否された step は理由を添えて落とす (e2e の world は参加者も壁のある場も持たないので拒否されない) main の各 crate を checkout で patch する経路で Physics 5 の main と、Physics 6.0.0 に SDF と LOL の 6 を受ける commit を合わせた組の両方で e2e 7 件が通り、digest は変わらない
 - 依存: Cargo.lock を `cargo update -p alice-lol -p alice-sdf -p alice-serial` で作り直す (alice-lol f620a63d → 8f773b2e、alice-sdf bed9d564 → eedaf96b、alice-serial 38f306c2 → 24d68eec、同じ git source で alice-analytics fd09b3e4 → d71237f6 / alice-det-math 6269efc2 → 53f43408 / alice-zip 95ef35ac → 5cd38e0d も動く、alice-physics は 4.0.0 ef9217ca から 5.0.0 f5d93c14 (他の消費者と同じ commit、`--precise`)) alice-sdf main は bincode 2 を外して alice-serial の bincode1 を使うので bincode 2.0.1 / bincode_derive / unty / virtue が lock から消える alice-serial は alice-sdf main が要る `serde` feature のために同時に上げる (0.2.0 の 38f306c2 には無い)
