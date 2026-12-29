@@ -602,26 +602,6 @@ class PendingAllow(Base):
         self.assertEqual(code, 0, out)
 
 
-class PendingFontThreadModule(Base):
-    """the shipped pending entry: ALICE-Font's one shared module that starts the background thread"""
-
-    LINE = PendingAllow.LINE
-    NAME = "ALICE-" + "Font"
-    PATH = "tools/real-font-join/web/thread.js"
-
-    def test_the_shipped_entry_waits_then_holds_its_line(self):
-        code, out = run(self.repo, "--repo-name", self.NAME, "--tree", "HEAD", "--today", "2026-12-10")
-        self.assertEqual(code, 0, out)
-        self.assertIn("waiting for their line at HEAD: 1", out)
-        code, out = run(self.repo, "--repo-name", self.NAME, "--tree", "HEAD", "--today", "2026-12-24")
-        self.assertEqual(code, 1, out)
-        commit(self.repo, {self.PATH: self.LINE})
-        code, out = run(self.repo, "--repo-name", self.NAME, "--tree", "HEAD", "--today", "2026-12-10")
-        self.assertEqual(code, 0, out)
-        commit(self.repo, {"tools/real-font-join/web/index.html": self.LINE})
-        code, out = run(self.repo, "--repo-name", self.NAME, "--tree", "HEAD", "--today", "2026-12-10")
-        self.assertEqual(code, 1, out)
-
 class AllowNoDevice(Base):
     """a device's model name is never allowed by an entry of ALLOWED (only by class, for a linter's one file)"""
 

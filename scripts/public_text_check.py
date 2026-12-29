@@ -2967,14 +2967,7 @@ def suggest_allow(repo: str, ref: str, scope: str) -> int:
 # history with the count unmet, or a day past the last one is a finding. Once the holder's main has the
 # line, the entry moves to ALLOWED (its last day forces that).
 # keyed by repo_key(<repository name>)
-PENDING_ALLOWED: dict[str, dict[str, tuple[int, str, str]]] = {
-    "fb09d73b9bfc6373a4ce153098227c59a9bcf56dbef9b000147a6fa95b811a8f": {
-        # the browser's Web API constructor for a background thread, in the one shared module that starts it
-        # for the page and the phone page (tools/real-font-join/web/thread.js only)
-        "a909d62ec55f6fc9377d3f709c1ee1d2bc9018d32ee38a23b3d3544496682db3": (
-            1, "bfcccc45d02d09eb128cb14413337cf09b98529d", "2026-12-23"),
-    },
-}
+PENDING_ALLOWED: dict[str, dict[str, tuple[int, str, str]]] = {}
 
 
 def pending_for(name: str | None, key: bytes | None) -> dict[str, tuple[int, str, str]]:
